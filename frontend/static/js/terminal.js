@@ -1,7 +1,45 @@
 // Terminal WebSocket & Session Management
+
+    // The terminal stays dark in every app theme: shell output assumes a dark
+    // background, and ANSI colours are tuned for contrast against it.
+    const TERMINAL_THEME = {
+      background: "#0b1220",
+      foreground: "#d6e2f5",
+      cursor: "#60a5fa",
+      cursorAccent: "#0b1220",
+      selectionBackground: "rgba(96, 165, 250, 0.32)",
+      black: "#1e293b",
+      red: "#f87171",
+      green: "#4ade80",
+      yellow: "#facc15",
+      blue: "#60a5fa",
+      magenta: "#c084fc",
+      cyan: "#22d3ee",
+      white: "#cbd5e1",
+      brightBlack: "#64748b",
+      brightRed: "#fca5a5",
+      brightGreen: "#86efac",
+      brightYellow: "#fde047",
+      brightBlue: "#93c5fd",
+      brightMagenta: "#d8b4fe",
+      brightCyan: "#67e8f9",
+      brightWhite: "#f8fafc",
+    };
+
+    const TERMINAL_STATUS_TEXT = {
+      connecting: "Connecting…",
+      open: "Connected",
+      closed: "Disconnected",
+      error: "Connection failed",
+    };
+
     function getTerminalSocketUrl() {
       const protocol = location.protocol === "https:" ? "wss" : "ws";
       return `${protocol}://${location.host}/ws/terminal?protocol=v2`;
+    }
+
+    function getActiveTerminalTab() {
+      return terminalTabs.find((t) => t.id === activeTerminalTabId) || null;
     }
 
     function sendTerminalMessage(tab, payload) {
@@ -57,10 +95,11 @@
       }
 
       sendTerminalResize(tab);
+      updateTerminalStatusBar();
     }
 
     function fitActiveTerminal() {
-      const tab = terminalTabs.find((t) => t.id === activeTerminalTabId);
+      const tab = getActiveTerminalTab();
       if (!tab) return;
       fitTerminalTab(tab);
     }
@@ -86,10 +125,9 @@
       if (!btn) return;
 
       const isActive = isTerminalFullscreenActive();
-      btn.innerHTML = isActive
-        ? '<i data-lucide="minimize" style="width:16px;height:16px;"></i> Exit Full Screen'
-        : '<i data-lucide="maximize" style="width:16px;height:16px;"></i> Full Screen';
-      lucide.createIcons();
+      btn.setAttribute("aria-pressed", String(isActive));
+      const label = btn.querySelector("span");
+      if (label) label.textContent = isActive ? "Exit full screen" : "Full screen";
     }
 
     async function toggleTerminalFullscreen() {
@@ -146,7 +184,25 @@
       requestFitActiveTerminal();
     }
 
+    // History panel visibility is remembered between visits.
+    function applyTerminalHistoryPanelState() {
+      const hidden = localStorage.getItem("terminalHistoryHidden") === "1";
+      document.getElementById("terminalWorkspace")?.classList.toggle("is-history-hidden", hidden);
+      document.getElementById("terminalHistoryToggle")?.setAttribute("aria-pressed", String(!hidden));
+    }
+
+    function toggleTerminalHistoryPanel() {
+      const hidden = localStorage.getItem("terminalHistoryHidden") === "1";
+      localStorage.setItem("terminalHistoryHidden", hidden ? "0" : "1");
+      applyTerminalHistoryPanelState();
+      requestFitActiveTerminal();
+    }
+
     function ensureTerminalReady() {
+      applyTerminalHistoryPanelState();
+      const host = document.getElementById("terminalHost");
+      if (host) host.textContent = location.hostname;
+
       if (!terminalTabs.length) {
         createTerminalTab();
       } else {
@@ -159,26 +215,87 @@
 
     function renderTerminalTabs() {
       const tabsWrap = document.getElementById("terminalTabs");
-      tabsWrap.innerHTML = terminalTabs.map((tab) => `
-        <button class="terminal-tab ${tab.id === activeTerminalTabId ? "active" : ""}" onclick="switchTerminalTab('${tab.id}')">
-          <span>Tab ${tab.index}</span>
-          <span class="terminal-tab-close" onclick="event.stopPropagation(); closeTerminalTab('${tab.id}')">
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-          </span>
-        </button>
-      `).join("");
+      tabsWrap.innerHTML = terminalTabs.map((tab) => {
+        const active = tab.id === activeTerminalTabId;
+        return `
+          <div class="terminal-tab tm-tab ${active ? "active" : ""}" role="tab" tabindex="${active ? 0 : -1}"
+               aria-selected="${active}" title="Shell ${tab.index}: ${TERMINAL_STATUS_TEXT[tab.status] || ""}"
+               onclick="switchTerminalTab('${tab.id}')"
+               onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();switchTerminalTab('${tab.id}');}">
+            <span class="tm-dot" data-state="${tab.status}" aria-hidden="true"></span>
+            <span class="tm-tab-label">Shell ${tab.index}</span>
+            <button class="terminal-tab-close tm-tab-close" aria-label="Close shell ${tab.index}"
+                    onclick="event.stopPropagation(); closeTerminalTab('${tab.id}')">
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>`;
+      }).join("");
     }
 
     function renderTerminalHistory() {
       const list = document.getElementById("terminalHistoryList");
-      const tab = terminalTabs.find(t => t.id === activeTerminalTabId);
+      const tab = getActiveTerminalTab();
       if (!tab || !tab.history.length) {
-        list.innerHTML = `<li class="muted">No commands yet.</li>`;
+        list.innerHTML = `<li class="tm-history-empty">Commands you run in this shell show up here.</li>`;
         return;
       }
 
-      const visible = tab.history.slice(-40).reverse();
-      list.innerHTML = visible.map((cmd) => `<li>$ ${esc(cmd)}</li>`).join("");
+      // Newest first, without repeats, so the list stays short and scannable.
+      const seen = new Set();
+      const visible = [];
+      for (let i = tab.history.length - 1; i >= 0 && visible.length < 40; i -= 1) {
+        const cmd = tab.history[i];
+        if (seen.has(cmd)) continue;
+        seen.add(cmd);
+        visible.push(cmd);
+      }
+
+      list.innerHTML = visible.map((cmd) => `
+        <li><button class="tm-history-item" data-cmd="${esc(cmd)}" onclick="pasteTerminalCommand(this.dataset.cmd)" title="Paste at prompt">${esc(cmd)}</button></li>
+      `).join("");
+    }
+
+    // Paste only: the user presses Enter themselves, so nothing runs by accident.
+    function pasteTerminalCommand(cmd) {
+      const tab = getActiveTerminalTab();
+      if (!tab || !cmd) return;
+      if (tab.status !== "open") {
+        tab.term.focus();
+        return;
+      }
+      tab.inputBuffer += cmd;
+      sendTerminalMessage(tab, { type: "input", data: cmd });
+      tab.term.focus();
+    }
+
+    function updateTerminalStatusBar() {
+      const tab = getActiveTerminalTab();
+      const status = document.getElementById("terminalStatus");
+      const text = document.getElementById("terminalStatusText");
+      const size = document.getElementById("terminalSize");
+      const empty = document.getElementById("terminalEmpty");
+
+      if (empty) empty.hidden = terminalTabs.length > 0;
+      if (!status || !text) return;
+
+      if (!tab) {
+        status.dataset.state = "idle";
+        text.textContent = "No session";
+        if (size) size.textContent = "";
+        return;
+      }
+
+      status.dataset.state = tab.status;
+      text.textContent = TERMINAL_STATUS_TEXT[tab.status] || "";
+      if (size && tab.term) size.textContent = `${tab.term.cols} × ${tab.term.rows}`;
+    }
+
+    function setTerminalTabStatus(tab, status) {
+      tab.status = status;
+      const holder = document.getElementById(`terminal-instance-${tab.id}`);
+      if (holder) holder.classList.toggle("is-ended", status === "closed" || status === "error");
+      renderTerminalTabs();
+      updateTerminalStatusBar();
     }
 
     function switchTerminalTab(tabId) {
@@ -191,6 +308,7 @@
 
       renderTerminalTabs();
       renderTerminalHistory();
+      updateTerminalStatusBar();
 
       const tab = terminalTabs.find((t) => t.id === tabId);
       if (tab && tab.term) {
@@ -207,7 +325,7 @@
           if (tab.history.length > 200) {
             tab.history = tab.history.slice(-200);
           }
-          renderTerminalHistory();
+          if (tab.id === activeTerminalTabId) renderTerminalHistory();
         }
         tab.inputBuffer = "";
         return;
@@ -225,66 +343,20 @@
       tab.inputBuffer += data.replace(/[\x00-\x1F\x7F]/g, "");
     }
 
-    function createTerminalTab() {
-      if (!hasRole("operator")) {
-        alert("Operator or Admin role required.");
-        return;
-      }
-
-      const shell = document.getElementById("terminalShell");
-      if (!shell) return;
-
-      terminalTabCounter += 1;
-      const tabId = `tab-${Date.now()}-${terminalTabCounter}`;
-
-      const holder = document.createElement("div");
-      holder.id = `terminal-instance-${tabId}`;
-      holder.className = "terminal-instance";
-      shell.appendChild(holder);
-
-      const term = new Terminal({
-        cursorBlink: true,
-        convertEol: true,
-        fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
-        fontSize: 14,
-        theme: {
-          background: "#020817",
-          foreground: "#d4e6ff",
-          cursor: "#60a5fa",
-          black: "#0b1222",
-          brightBlue: "#60a5fa",
-          green: "#22c55e",
-        },
-      });
-
-      const fitAddon = window.FitAddon && typeof window.FitAddon.FitAddon === "function"
-        ? new window.FitAddon.FitAddon()
-        : null;
-      if (fitAddon) {
-        term.loadAddon(fitAddon);
-      }
-
-      term.open(holder);
-      term.write("\u001b[34mConnecting to shell...\u001b[0m\r\n");
+    // Opens (or re-opens) the socket for a tab. Reuses the same xterm, so the
+    // scrollback from the previous session stays visible above the new prompt.
+    function connectTerminalTab(tab) {
+      const { term } = tab;
+      tab.protocolVersion = 1;
+      tab.inputBuffer = "";
+      setTerminalTabStatus(tab, "connecting");
 
       const ws = new WebSocket(getTerminalSocketUrl());
-
-      const tab = {
-        id: tabId,
-        index: terminalTabCounter,
-        term,
-        fitAddon,
-        ws,
-        protocolVersion: 1,
-        history: [],
-        inputBuffer: "",
-        pendingPath: pendingTerminalPath,
-      };
-
-      pendingTerminalPath = null;
+      tab.ws = ws;
+      let failed = false;
 
       ws.onopen = () => {
-        term.write("\u001b[32mConnected. Happy hacking.\u001b[0m\r\n");
+        setTerminalTabStatus(tab, "open");
         if (tab.pendingPath) {
           sendTerminalCd(tab, tab.pendingPath);
           tab.pendingPath = null;
@@ -301,20 +373,96 @@
         term.write(event.data || "");
       };
 
-      ws.onclose = () => {
-        term.write("\r\n\u001b[31m[Terminal disconnected]\u001b[0m\r\n");
+      ws.onerror = () => {
+        failed = true;
       };
 
-      ws.onerror = () => {
-        term.write("\r\n\u001b[31m[Terminal connection error]\u001b[0m\r\n");
+      ws.onclose = () => {
+        if (tab.ws !== ws) return; // a newer connection replaced this one
+        const neverOpened = tab.status === "connecting";
+        term.write(`\r\n\u001b[90m── ${neverOpened || failed ? "could not connect" : "session ended"} ──\u001b[0m\r\n`);
+        setTerminalTabStatus(tab, neverOpened || failed ? "error" : "closed");
       };
+    }
+
+    function reconnectTerminalTab(tabId) {
+      const tab = terminalTabs.find((t) => t.id === tabId);
+      if (!tab) return;
+      try {
+        if (tab.ws && tab.ws.readyState < 2) tab.ws.close();
+      } catch (_) {}
+      connectTerminalTab(tab);
+      tab.term.focus();
+    }
+
+    function createTerminalTab() {
+      if (!hasRole("operator")) {
+        alert("Operator or Admin role required.");
+        return;
+      }
+
+      const shell = document.getElementById("terminalShell");
+      if (!shell) return;
+
+      terminalTabCounter += 1;
+      const tabId = `tab-${Date.now()}-${terminalTabCounter}`;
+
+      const holder = document.createElement("div");
+      holder.id = `terminal-instance-${tabId}`;
+      holder.className = "terminal-instance tm-instance";
+      holder.innerHTML = `
+        <div class="tm-xterm"></div>
+        <div class="tm-ended">
+          <span>This session has ended.</span>
+          <button class="ov-btn-quiet" onclick="reconnectTerminalTab('${tabId}')">Reconnect</button>
+        </div>`;
+      shell.appendChild(holder);
+
+      const term = new Terminal({
+        cursorBlink: true,
+        convertEol: true,
+        fontFamily: 'ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace',
+        fontSize: 13.5,
+        lineHeight: 1.25,
+        scrollback: 5000,
+        theme: TERMINAL_THEME,
+      });
+
+      const fitAddon = window.FitAddon && typeof window.FitAddon.FitAddon === "function"
+        ? new window.FitAddon.FitAddon()
+        : null;
+      if (fitAddon) {
+        term.loadAddon(fitAddon);
+      }
+
+      term.open(holder.querySelector(".tm-xterm"));
+
+      const tab = {
+        id: tabId,
+        index: terminalTabCounter,
+        term,
+        fitAddon,
+        ws: null,
+        status: "connecting",
+        protocolVersion: 1,
+        history: [],
+        inputBuffer: "",
+        pendingPath: pendingTerminalPath,
+      };
+
+      pendingTerminalPath = null;
 
       term.onData((data) => {
         trackTerminalInput(tab, data);
         sendTerminalMessage(tab, { type: "input", data });
       });
 
+      term.onResize(() => {
+        if (tab.id === activeTerminalTabId) updateTerminalStatusBar();
+      });
+
       terminalTabs.push(tab);
+      connectTerminalTab(tab);
       switchTerminalTab(tabId);
       requestFitActiveTerminal();
     }
@@ -342,6 +490,7 @@
         activeTerminalTabId = null;
         renderTerminalTabs();
         renderTerminalHistory();
+        updateTerminalStatusBar();
         return;
       }
 
@@ -351,7 +500,7 @@
     }
 
     function clearTerminalHistory() {
-      const tab = terminalTabs.find((t) => t.id === activeTerminalTabId);
+      const tab = getActiveTerminalTab();
       if (!tab) return;
       tab.history = [];
       renderTerminalHistory();
@@ -364,7 +513,13 @@
       activeTerminalTabId = null;
       renderTerminalTabs();
       renderTerminalHistory();
+      updateTerminalStatusBar();
     }
+
+    window.addEventListener("resize", () => {
+      const page = document.getElementById("terminalPage");
+      if (page && page.style.display !== "none") requestFitActiveTerminal();
+    });
 
 
 // Expose to window
@@ -387,3 +542,6 @@ window.createTerminalTab = createTerminalTab;
 window.closeTerminalTab = closeTerminalTab;
 window.clearTerminalHistory = clearTerminalHistory;
 window.closeAllTerminalTabs = closeAllTerminalTabs;
+window.reconnectTerminalTab = reconnectTerminalTab;
+window.toggleTerminalHistoryPanel = toggleTerminalHistoryPanel;
+window.pasteTerminalCommand = pasteTerminalCommand;
