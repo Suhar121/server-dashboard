@@ -33,8 +33,10 @@ Manage your servers, monitor system health, deploy applications, and access a br
 | **File Manager** | Browse, read, write, upload, download, chmod, mkdir, Git clone support |
 | **Terminal** | Browser-based terminal via WebSocket + PTY, multi-tab sessions, per-tab command history |
 | **Saved Commands** | Command library with template variables (`{{var}}`), inline variable forms |
-| **Admin Tools** | User lifecycle management, audit logs, SSH key manager, Cloudflared route manager, PM2 process manager |
-| **Notifications** | Telegram bot integration for alerts and custom notifications |
+| **Admin Tools** | User lifecycle management, audit logs, SSH key manager, Cloudflared route manager |
+| **Uptime & Monitors** | Uptime Kuma-style multi-target monitoring (HTTP/S, TCP Port, Host Disks, CPU & RAM), 36-slot heartbeat strips, 5 KPI tiles, latency curves with downtime shading, incident toasts |
+| **Status Pages** | Standalone zero-auth public status pages (`/status/{slug}`), status page manager, component grouping, active incident announcements |
+| **Notifications** | Telegram bot integration for alerts, custom notifications, and automated downtime/recovery alerts |
 
 ---
 
@@ -104,19 +106,19 @@ ADMIN_PASSWORD=change_this_password
 To run the application stably (recommended, ignores all file changes and does not reload):
 
 ```bash
-python main.py
+python backend/main.py
 ```
 
 Or via standard Uvicorn command (without reload):
 
 ```bash
-uvicorn main:app --host 0.0.0.0 --port 8000
+uvicorn backend.main:app --host 0.0.0.0 --port 8000
 ```
 
 If you are developing and need auto-reload, specify reload exclusions to prevent deployment files and logs from triggering restarts:
 
 ```bash
-uvicorn main:app --host 0.0.0.0 --port 8000 --reload --reload-exclude "**/deployed_apps/**" --reload-exclude "**/logs/**" --reload-exclude "**/*.db"
+uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload --reload-exclude "**/deployed_apps/**" --reload-exclude "**/logs/**" --reload-exclude "**/*.db"
 ```
 
 Open your browser at `http://127.0.0.1:8000/`
@@ -126,7 +128,7 @@ The first user to register becomes the **admin**. Subsequent users register as *
 ### Optional: Battery Monitor
 
 ```bash
-python battery.py
+python backend/battery.py
 ```
 
 ---
@@ -155,17 +157,18 @@ python battery.py
 ## Tech Stack
 
 ### Backend
-- **Python 3** with [FastAPI](https://fastapi.tiangolo.com/)
+- **Python 3** with [FastAPI](https://fastapi.tiangolo.com/) (modularized with APIRouter endpoints)
 - **SQLite** for persistent storage
 - **psutil** for system metrics
 - Native Linux tools: `ss` (ports), `docker` CLI (containers), PTY (`pty`, `fcntl`, `os`, `signal`)
 
 ### Frontend
-- Single-page `index.html` (no build step, no framework)
+- Single-page application layout via `index.html` (zero build step, lightweight and frameworkless)
+- Modularized using **Native ES6 Javascript Modules** for clean state management and readability
 - [Chart.js](https://www.chartjs.org/) for CPU trend visualization
 - [xterm.js](https://xtermjs.org/) for the web terminal
 - [Lucide](https://lucide.dev/) icons
-- Responsive CSS with container queries and themed UI
+- Responsive themed CSS stylesheet with container queries
 
 ---
 
@@ -290,20 +293,32 @@ Base URL: `http://127.0.0.1:8000`
 </details>
 
 <details>
-<summary><strong>PM2 Process Manager (admin)</strong></summary>
+<summary><strong>Uptime &amp; Status Pages (Uptime Kuma)</strong></summary>
 
 | Method | Endpoint | Description |
 |---|---|---|
-| `GET` | `/api/pm2/list` | List local PM2 processes |
-| `POST` | `/api/pm2/action` | Perform control/daemon actions |
-| `POST` | `/api/pm2/start-app` | Start new application |
-| `GET` | `/api/pm2/logs/{app_name}` | Fetch application logs |
-| `WS` | `/ws/pm2/logs/{app_name}/stream` | Stream logs real-time |
+| `GET` | `/api/monitors` | List all monitors and recent heartbeat strips |
+| `POST` | `/api/monitors` | Create a new monitor (HTTP, Port, Disk, CPU, Memory) |
+| `GET` | `/api/monitors/{id}` | Get monitor details |
+| `PUT` | `/api/monitors/{id}` | Update monitor configuration |
+| `DELETE` | `/api/monitors/{id}` | Delete a monitor |
+| `POST` | `/api/monitors/{id}/pause` | Pause or resume monitor checks |
+| `POST` | `/api/monitors/{id}/clear` | Clear heartbeat history |
+| `POST` | `/api/monitors/{id}/toggle-telegram` | Toggle Telegram alerts per monitor |
+| `GET` | `/api/system/drives` | List local drives and disk utilization |
+| `GET` | `/api/settings` | Get Telegram alert settings |
+| `POST` | `/api/settings` | Save Telegram alert settings |
+| `POST` | `/api/settings/telegram/test` | Send test Telegram notification |
+| `GET` | `/api/status-pages` | List status page configurations |
+| `GET` | `/api/status-page/{slug}` | Get status page configuration with components |
+| `POST` | `/api/status-page` | Create or update status page |
+| `DELETE` | `/api/status-page/{slug}` | Delete status page |
+| `POST` | `/api/status-page/incident` | Post an incident banner |
+| `DELETE` | `/api/status-page/incident/{id}` | Resolve/delete an incident banner |
+| `GET` | `/status` / `/status/{slug}` | Zero-auth standalone public status page |
+| `WS` | `/ws/uptime` | Real-time WebSocket event stream |
 
 </details>
-
-<details>
-<summary><strong>File Manager</strong></summary>
 
 | Method | Endpoint | Description |
 |---|---|---|
@@ -334,21 +349,24 @@ Base URL: `http://127.0.0.1:8000`
 
 ```
 server-dashboard/
-├── main.py                    # FastAPI app (API + auth + RBAC + terminal + files + alerts)
-├── index.html                 # Full frontend UI and client-side logic
-├── battery.py                 # Optional battery monitor script using /notify API
-├── .env.example               # Environment template (copy to .env)
-├── requirements.txt           # Python dependencies
-├── gridcore.jpg               # GridCore logo
-├── users.db                   # SQLite database (local runtime, gitignored)
-├── logs/                      # Service log files (gitignored)
-├── docs/
-│   └── screenshots/           # README UI screenshot assets
-├── tests/                     # Test suite
-├── ai/                        # AI integration modules
-├── .github/                   # GitHub workflows and config
-├── LICENSE                    # MIT License
-└── CONTRIBUTING.md            # Contribution guidelines
+├── backend/                    # Python FastAPI application root
+│   ├── main.py                 # Core FastAPI entrypoint
+│   ├── config.py               # Shared backend configurations & state caches
+│   ├── database.py             # Database connections & operations
+│   ├── battery.py              # Battery monitor checker
+│   ├── routers/                # Decoupled backend API endpoints
+│   └── ai/                     # Standalone AI agent logic
+├── frontend/                   # UI Single Page Application root
+│   ├── index.html              # Main SPA layout structure
+│   ├── gridcore.jpg            # Application logo
+│   └── static/                 # Static CSS stylesheet and modular JS files
+├── tests/                      # Unit & integration test suites
+├── logs/                       # Custom service log outputs (gitignored)
+├── .env.example                # Environment template (copy to .env)
+├── requirements.txt            # Python dependencies
+├── users.db                    # SQLite database (local runtime, gitignored)
+├── LICENSE                     # MIT License
+└── CONTRIBUTING.md             # Contribution guidelines
 ```
 
 ---

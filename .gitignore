@@ -38,6 +38,11 @@ htmlcov/
 dist/
 build/
 *.egg-info/
+target/
+**/target/
+*.rs.bk
+*.pdb
+*.exe
 
 # Worktrees
 .worktrees/
@@ -53,3 +58,10 @@ lint_js.js
 sweep_emojis.py
 test_browse.py
 hello.py
+
+# Temporary and local agent files
+.kilo/
+tmp_test_clone/
+replace_chat.py
+response.html
+todo.md
