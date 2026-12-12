@@ -2,19 +2,16 @@
 
 # GridCore
 
-**A self-hosted, full-stack server management dashboard for monitoring, deployment, and administration.**
+**A self-hosted dashboard for monitoring, deploying to and administering one server.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Python 3](https://img.shields.io/badge/Python-3.9+-yellow.svg)](https://www.python.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.100+-green.svg)](https://fastapi.tiangolo.com/)
+[![Rust](https://img.shields.io/badge/Rust-2021-orange.svg)](https://www.rust-lang.org/)
+[![axum](https://img.shields.io/badge/axum-0.7-lightgrey.svg)](https://github.com/tokio-rs/axum)
 [![SQLite](https://img.shields.io/badge/SQLite-3-lightgrey.svg)](https://www.sqlite.org/)
 
-<br/>
+GridCore is a single Rust binary (axum + SQLite) that serves a frameworkless HTML/CSS/JS frontend. From one page you can watch system health, run uptime checks, manage Docker, deploy apps, browse files and open a terminal in the browser.
 
-A lightweight, single-binary operations dashboard built with **FastAPI + SQLite + vanilla HTML/CSS/JS**.
-Manage your servers, monitor system health, deploy applications, and access a browser-based terminal — all from one interface.
-
-[Getting Started](#-getting-started) · [Features](#-features) · [Screenshots](#-screenshots) · [API Reference](#-api-reference) · [Contributing](CONTRIBUTING.md)
+[Getting started](#getting-started) · [Upgrading from 2.x](#upgrading-from-2x-python) · [Features](#features) · [API reference](#api-reference) · [Contributing](CONTRIBUTING.md)
 
 </div>
 
@@ -22,415 +19,352 @@ Manage your servers, monitor system health, deploy applications, and access a br
 
 ## Features
 
-| Category | Capabilities |
+| Area | What it does |
 |---|---|
-| **Authentication & RBAC** | Login/signup pages (Dokploy-style), role-based access (`viewer`, `operator`, `admin`), session management, cookie-based auth, self-registration |
-| **System Monitoring** | Live CPU, RAM, battery metrics, CPU trend charts, threshold-based alerts |
-| **Port Management** | Open port scanning, pinned port health checks, port change detection (new/closed), Telegram alerts |
-| **Docker Visibility** | Container listing, status monitoring via `docker ps` |
-| **Service Control** | Start/stop/restart services, log viewing, persistent log storage |
-| **App Deployment** | Deploy and manage applications from the dashboard |
-| **File Manager** | Browse, read, write, upload, download, chmod, mkdir, Git clone support |
-| **Terminal** | Browser-based terminal via WebSocket + PTY, multi-tab sessions, per-tab command history |
-| **Saved Commands** | Command library with template variables (`{{var}}`), inline variable forms |
-| **Admin Tools** | User lifecycle management, audit logs, SSH key manager, Cloudflared route manager |
-| **Uptime & Monitors** | Uptime Kuma-style multi-target monitoring (HTTP/S, TCP Port, Host Disks, CPU & RAM), 36-slot heartbeat strips, 5 KPI tiles, latency curves with downtime shading, incident toasts |
-| **Status Pages** | Standalone zero-auth public status pages (`/status/{slug}`), status page manager, component grouping, active incident announcements |
-| **Notifications** | Telegram bot integration for alerts, custom notifications, and automated downtime/recovery alerts |
+| **Overview** | Live CPU, memory, container and power cards with load meters, a resource trend chart, per-core CPU load, a headroom gauge, pinned ports and an operations to-do list |
+| **Uptime monitoring** | HTTP(S), TCP port, disk, CPU and memory monitors with heartbeat history, pause and clear, and real-time updates over WebSocket |
+| **Status pages** | Public status pages at `/status/{slug}` with grouped components and incident banners, no login required |
+| **Alerts** | Telegram notifications for downtime and recovery, alert rules, login alerts |
+| **Docker** | List containers, start/stop/restart them and read their logs |
+| **Deploy apps** | Deploy from templates or a GitHub repository, then start, stop and read logs per app |
+| **Files** | Sortable file table with filter, read/edit, upload (files or folders, drag and drop), download, chmod, mkdir, git clone, and an `.env` editor |
+| **Terminal** | Tabbed browser shells over WebSocket with connection state, reconnect and command history |
+| **Access** | Users and roles, audit log, SSH key manager, Cloudflared route list |
+| **AI assistant** | Optional chat and analysis via Gemini or an OpenAI-compatible API (OpenAI, NVIDIA) |
 
 ---
 
 ## Screenshots
 
-### Dashboard
-![Dashboard](docs/screenshots/dashboard.png)
+| Dashboard | Terminal |
+|---|---|
+| ![Dashboard](docs/screenshots/dashboard.png) | ![Terminal](docs/screenshots/terminal.png) |
 
-### App Deployment
-![Deploy Apps](docs/screenshots/deploy_apps.png)
-
-### Docker Manager
-![Docker Manager](docs/screenshots/docker_manager.png)
-
-### File Manager
-![File Manager](docs/screenshots/file_manager.png)
-
-### Terminal
-![Terminal](docs/screenshots/terminal.png)
+| Files | Deploy apps | Docker |
+|---|---|---|
+| ![Files](docs/screenshots/file_manager.png) | ![Deploy apps](docs/screenshots/deploy_apps.png) | ![Docker](docs/screenshots/docker_manager.png) |
 
 ---
 
-## Getting Started
+## Getting started
 
-### Prerequisites
+### Requirements
 
-- Python 3.9+
-- Linux environment (for `ss`, `docker`, PTY support)
-- (Optional) Telegram bot token for notifications
-- (Optional) Cloudflared for tunnel management
+- [Rust](https://rustup.rs/) (stable) to build
+- Linux is the main target. Windows works for development.
+- Optional: `docker` for the Docker and deploy pages, `git` for cloning, a Telegram bot for alerts
 
-### Installation
+### Build and run
 
 ```bash
-# Clone the repository
 git clone https://github.com/Suhar121/server-dashboard.git
 cd server-dashboard
+cp .env.example .env          # then edit it, see below
 
-# Create and activate virtual environment
-python3 -m venv venv
-source venv/bin/activate
-
-# Install dependencies
-pip install -r requirements.txt
+cd gridcore-rs
+cargo build --release
+./target/release/gridcore
 ```
 
-### Configuration
+Open `http://<server>:8000/` and sign in with `ADMIN_USERNAME` / `ADMIN_PASSWORD` from `.env`.
+
+The server loads the first `.env` it finds in the directory you start it in or any parent directory. Relative paths such as `USERS_DB_PATH` resolve from the directory you start it in.
+
+> **Set `ADMIN_PASSWORD` before the first start.** If it is empty, the admin account is created as `admin` / `admin123`. Change it right away under the key icon in the sidebar.
+
+### Run as a service (systemd)
+
+```ini
+# /etc/systemd/system/gridcore.service
+[Unit]
+Description=GridCore dashboard
+After=network.target
+
+[Service]
+WorkingDirectory=/home/<user>/server-dashboard/gridcore-rs
+ExecStart=/home/<user>/server-dashboard/gridcore-rs/target/release/gridcore
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
 
 ```bash
-# Copy the environment template
-cp .env.example .env
+sudo systemctl daemon-reload
+sudo systemctl enable --now gridcore
 ```
 
-Edit `.env` with your values:
-
-```env
-BOT_TOKEN=YOUR_TELEGRAM_BOT_TOKEN
-CHAT_ID=YOUR_TELEGRAM_CHAT_ID
-SESSION_TIMEOUT_MINUTES=30
-USERS_DB_PATH=users.db
-ADMIN_USERNAME=admin
-ADMIN_PASSWORD=change_this_password
-```
-
-### Running
-
-To run the application stably (recommended, ignores all file changes and does not reload):
+### Development
 
 ```bash
-python backend/main.py
+cd gridcore-rs
+cargo run
 ```
 
-Or via standard Uvicorn command (without reload):
-
-```bash
-uvicorn backend.main:app --host 0.0.0.0 --port 8000
-```
-
-If you are developing and need auto-reload, specify reload exclusions to prevent deployment files and logs from triggering restarts:
-
-```bash
-uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload --reload-exclude "**/deployed_apps/**" --reload-exclude "**/logs/**" --reload-exclude "**/*.db"
-```
-
-Open your browser at `http://127.0.0.1:8000/`
-
-The first user to register becomes the **admin**. Subsequent users register as **viewers**.
-
-### Optional: Battery Monitor
-
-```bash
-python backend/battery.py
-```
+A debug build serves the frontend straight from `frontend/`, so HTML, CSS and JS edits show up on reload without a rebuild. A release build embeds the frontend into the binary.
 
 ---
 
-## Environment Variables
+## Upgrading from 2.x (Python)
+
+Version 3.0 replaces the FastAPI backend with the Rust server. `backend/`, `requirements.txt` and the uvicorn command no longer exist.
+
+```bash
+pkill -f "uvicorn backend.main"     # stop the old server first
+git pull
+mv users.db users.db.v2-backup      # keep the 2.x database aside
+cp .env.example .env                # if you don't have one; set ADMIN_PASSWORD
+cd gridcore-rs && cargo build --release
+USERS_DB_PATH=../users.db ./target/release/gridcore
+```
+
+- **Start from a new database.** The Rust server creates missing tables but does not add columns to existing ones. A 2.x `users.db` has an older `audit_logs` table without the `role` column, so logins fail against it. Re-create users, monitors and pinned ports after the upgrade.
+- **Never run the old Python server against a 3.0 database.** Logins fail with `NOT NULL constraint failed: audit_logs.role`, and every login after that fails with `database is locked`.
+- PM2 management was not ported.
+- After the new server runs, you can delete the old `venv/` and `backend/` folders.
+
+---
+
+## Configuration
+
+Set these in `.env` (template: [.env.example](.env.example)).
 
 | Variable | Description | Default |
 |---|---|---|
+| `HOST` | Address to listen on | `0.0.0.0` |
+| `PORT` | Port to listen on | `8000` |
+| `USERS_DB_PATH` | SQLite database file | `../users.db` |
+| `ADMIN_USERNAME` | Admin account created on first start if missing | `admin` |
+| `ADMIN_PASSWORD` | Password for that account | `admin123` |
+| `SESSION_TIMEOUT_MINUTES` | How long a login lasts | `30` |
+| `SERVER_NAME` | Name shown in the sidebar and in Telegram alerts | host name |
 | `BOT_TOKEN` | Telegram bot token | — |
 | `CHAT_ID` | Telegram chat ID | — |
-| `SESSION_TIMEOUT_MINUTES` | Session TTL in minutes | `30` |
-| `USERS_DB_PATH` | SQLite database file path | `users.db` |
-| `ADMIN_USERNAME` | Bootstrap admin username | — |
-| `ADMIN_PASSWORD` | Bootstrap admin password (min 8 chars) | — |
-| `CLOUDFLARED_CONFIG_PATH` | Cloudflared config file path | `/etc/cloudflared/config.yml` |
-| `CLOUDFLARED_FALLBACK_CONFIG_PATH` | Fallback path if primary is not writable | `./cloudflared/config.yml` |
-| `CLOUDFLARED_TUNNEL_NAME` | Tunnel name/UUID for DNS routing | — |
-| `CLOUDFLARED_DNS_AUTO_ROUTE` | Auto-run `cloudflared tunnel route dns` on route create | `true` |
-| `CLOUDFLARED_BIN_PATH` | Cloudflared executable path | `cloudflared` |
-| `CLOUDFLARED_DNS_ROUTE_TIMEOUT_SECONDS` | DNS command timeout | `20` |
+| `GEMINI_API_KEY` | Enables the AI assistant with Gemini | — |
+| `OPENAI_API_KEY` or `NVIDIA_API_KEY` | Enables the AI assistant with an OpenAI-compatible API | — |
+| `OPENAI_BASE_URL` | Chat completions endpoint for that API | OpenAI |
+| `OPENAI_MODEL` | Model name for that API | `gpt-4o-mini` |
 
-> **Note:** Never commit real credentials. Keep `.env` local and only share placeholder values in `.env.example`.
+Never commit a real `.env`. Keep real values local and placeholders in `.env.example`.
 
 ---
 
-## Tech Stack
+## Roles
 
-### Backend
-- **Python 3** with [FastAPI](https://fastapi.tiangolo.com/) (modularized with APIRouter endpoints)
-- **SQLite** for persistent storage
-- **psutil** for system metrics
-- Native Linux tools: `ss` (ports), `docker` CLI (containers), PTY (`pty`, `fcntl`, `os`, `signal`)
-
-### Frontend
-- Single-page application layout via `index.html` (zero build step, lightweight and frameworkless)
-- Modularized using **Native ES6 Javascript Modules** for clean state management and readability
-- [Chart.js](https://www.chartjs.org/) for CPU trend visualization
-- [xterm.js](https://xtermjs.org/) for the web terminal
-- [Lucide](https://lucide.dev/) icons
-- Responsive themed CSS stylesheet with container queries
-
----
-
-## Roles and Permissions
-
-| Role | Access Level |
+| Role | Can |
 |---|---|
-| **viewer** | Read dashboards, metrics, logs, ports, Docker status |
-| **operator** | viewer + service run/stop, todo editing, terminal, file download |
-| **admin** | operator + user management, audit logs, alert rules, SSH keys, Cloudflared routes, full file manager, notifications |
+| **viewer** | See dashboards, metrics, ports, containers and logs |
+| **operator** | Everything a viewer can, plus run and stop services, use the terminal, edit to-dos and download files |
+| **admin** | Everything, including users, audit log, alert rules, SSH keys, Cloudflared, deploys and the full file manager |
 
-**Constraints:**
-- The last admin account cannot be deleted or demoted.
-- Users cannot delete their own account.
-- API docs (`/docs`, `/redoc`, `/openapi.json`) are admin-only.
+- An admin adds users from the Team page. Self-registration only works while the database has no users.
+- You can't change your own role or delete your own account.
 
 ---
 
-## API Reference
+## API reference
 
-Base URL: `http://127.0.0.1:8000`
+All routes except login, `/auth/status` and the public status pages need a session cookie. Base URL: `http://<server>:8000`.
 
 <details>
-<summary><strong>Authentication</strong></summary>
+<summary><strong>Auth and users</strong></summary>
 
-| Method | Endpoint | Description |
+| Method | Path | Description |
 |---|---|---|
-| `POST` | `/auth/login` | Login and create session |
-| `POST` | `/auth/register` | Self-registration (first user becomes admin) |
-| `POST` | `/auth/logout` | Logout and destroy session |
-| `GET` | `/auth/me` | Get current user info |
-| `GET` | `/auth/status` | Check if any users exist (needs_setup) |
-| `POST` | `/auth/change-password` | Change current user password |
+| `GET` | `/auth/status` | Whether initial setup is needed |
+| `POST` | `/auth/login` | Sign in |
+| `POST` | `/auth/register` | Create the first user (disabled once any user exists) |
+| `POST` | `/auth/logout` | Sign out |
+| `GET` | `/auth/me` | Current user |
+| `POST` | `/auth/change-password` | Change your password |
+| `GET` `POST` | `/auth/users` | List or create users (admin) |
+| `PATCH` | `/auth/users/{username}/role` | Change a role (admin) |
+| `DELETE` | `/auth/users/{username}` | Delete a user (admin) |
 
 </details>
 
 <details>
-<summary><strong>User Management (admin)</strong></summary>
+<summary><strong>Metrics</strong></summary>
 
-| Method | Endpoint | Description |
+| Method | Path | Description |
 |---|---|---|
-| `GET` | `/auth/users` | List all users |
-| `POST` | `/auth/users` | Create a new user |
-| `PATCH` | `/auth/users/{username}/role` | Update user role |
-| `DELETE` | `/auth/users/{username}` | Delete a user |
+| `GET` | `/server-info` | Server name and host |
+| `GET` | `/system` | CPU (total and per core), memory |
+| `GET` | `/battery` | Battery or mains power |
+| `GET` | `/ports` | Listening ports |
+| `GET` | `/check-port/{port}` | Check one port |
 
 </details>
 
 <details>
-<summary><strong>App State</strong></summary>
+<summary><strong>State, alerts and admin</strong></summary>
 
-| Method | Endpoint | Description |
+| Method | Path | Description |
 |---|---|---|
-| `GET` | `/state/services` | List pinned services |
-| `POST` | `/state/services` | Add a pinned service |
-| `DELETE` | `/state/services/{service_id}` | Remove a pinned service |
-| `GET` | `/state/todos` | List todos |
-| `POST` | `/state/todos` | Create a todo |
-| `PATCH` | `/state/todos/{todo_id}` | Update a todo |
-| `DELETE` | `/state/todos/{todo_id}` | Delete a todo |
+| `GET` `POST` | `/state/pinned-ports` | List or pin ports |
+| `DELETE` | `/state/pinned-ports/{port}` | Unpin a port |
+| `GET` `POST` | `/state/todos` | List or add to-dos |
+| `PATCH` `DELETE` | `/state/todos/{id}` | Update or delete a to-do |
+| `GET` | `/audit-logs` | Audit log |
+| `GET` `POST` | `/alert-rules` | List or create alert rules |
+| `PATCH` `DELETE` | `/alert-rules/{id}` | Update or delete an alert rule |
+| `GET` `PATCH` | `/settings/login-alerts` | Login alert setting |
+| `GET` `POST` | `/ssh/keys` | List or add SSH keys |
+| `DELETE` | `/ssh/keys/{id}` | Remove an SSH key |
+| `GET` | `/cloudflared/routes` | List Cloudflared routes |
+| `POST` | `/notify` | Send a Telegram message |
 
 </details>
 
 <details>
-<summary><strong>Service Control & Logs</strong></summary>
+<summary><strong>Uptime and status pages</strong></summary>
 
-| Method | Endpoint | Description |
+| Method | Path | Description |
 |---|---|---|
-| `GET` | `/logs/{service}` | Get service logs |
-| `POST` | `/run` | Start a service |
-| `POST` | `/stop` | Stop a service |
+| `GET` `POST` | `/api/monitors` | List or create monitors |
+| `GET` `PUT` `DELETE` | `/api/monitors/{id}` | Read, update or delete a monitor |
+| `GET` | `/api/monitors/{id}/heartbeats` | Heartbeat history |
+| `POST` | `/api/monitors/{id}/pause` | Pause or resume |
+| `POST` | `/api/monitors/{id}/clear` | Clear history |
+| `POST` | `/api/settings/telegram/test` | Send a test alert |
+| `GET` | `/api/system/drives` | Drives and disk use |
+| `GET` | `/api/status-pages` | List status pages |
+| `GET` `POST` | `/api/status-page` | Read the default page or save one |
+| `GET` `DELETE` | `/api/status-page/{slug}` | Read or delete a page |
+| `POST` | `/api/status-page/incident` | Post an incident |
+| `DELETE` | `/api/status-page/incident/{id}` | Resolve an incident |
+| `GET` | `/status`, `/status/{slug}` | Public status page |
+| `WS` | `/ws/uptime` | Live monitor events |
 
 </details>
 
 <details>
-<summary><strong>Monitoring & Notifications</strong></summary>
+<summary><strong>Docker and deploy</strong></summary>
 
-| Method | Endpoint | Description |
+| Method | Path | Description |
 |---|---|---|
-| `GET` | `/system` | System metrics (CPU, RAM, battery) |
-| `GET` | `/ports` | Open ports list |
-| `GET` | `/docker` | Docker containers |
-| `GET` | `/battery` | Battery status |
-| `GET` | `/check-port/{port}` | Check specific port health |
-| `POST` | `/notify` | Send Telegram notification (admin) |
+| `GET` | `/docker/containers` | List containers |
+| `POST` | `/docker/action` | Start, stop or restart a container |
+| `GET` | `/docker/logs/{id}` | Container logs |
+| `GET` | `/deploy/templates` | App templates |
+| `GET` | `/deploy/templates/{id}` | One template |
+| `POST` | `/deploy/` | Deploy from a template |
+| `GET` | `/deploy/apps` | Deployed apps |
+| `POST` | `/deploy/apps/{id}/action` | Start, stop or restart an app |
+| `GET` | `/deploy/apps/{id}/logs` | App logs |
+| `POST` | `/deploy/github/analyze` | Inspect a GitHub repository |
+| `POST` | `/deploy/github/deploy` | Deploy a GitHub repository |
+| `GET` | `/deploy/github/status/{id}` | Deploy progress |
+| `DELETE` | `/deploy/github/{id}` | Remove a GitHub deploy |
 
 </details>
 
 <details>
-<summary><strong>Audit & Alert Rules</strong></summary>
+<summary><strong>Files and terminal</strong></summary>
 
-| Method | Endpoint | Description |
+| Method | Path | Description |
 |---|---|---|
-| `GET` | `/audit-logs` | Get audit log entries |
-| `GET` | `/alert-rules` | List alert rules |
-| `POST` | `/alert-rules` | Create an alert rule |
-| `PATCH` | `/alert-rules/{rule_id}` | Update an alert rule |
-| `DELETE` | `/alert-rules/{rule_id}` | Delete an alert rule |
-
-</details>
-
-<details>
-<summary><strong>SSH Key Manager</strong></summary>
-
-| Method | Endpoint | Description |
-|---|---|---|
-| `GET` | `/ssh/keys` | List SSH keys |
-| `POST` | `/ssh/keys` | Add an SSH key |
-| `DELETE` | `/ssh/keys/{key_id}` | Remove an SSH key |
-
-</details>
-
-<details>
-<summary><strong>Cloudflared Route Manager</strong></summary>
-
-| Method | Endpoint | Description |
-|---|---|---|
-| `GET` | `/cloudflared/routes` | List routes |
-| `POST` | `/cloudflared/routes` | Create a route |
-| `DELETE` | `/cloudflared/routes/{route_id}` | Delete a route |
-
-</details>
-
-<details>
-<summary><strong>Uptime &amp; Status Pages (Uptime Kuma)</strong></summary>
-
-| Method | Endpoint | Description |
-|---|---|---|
-| `GET` | `/api/monitors` | List all monitors and recent heartbeat strips |
-| `POST` | `/api/monitors` | Create a new monitor (HTTP, Port, Disk, CPU, Memory) |
-| `GET` | `/api/monitors/{id}` | Get monitor details |
-| `PUT` | `/api/monitors/{id}` | Update monitor configuration |
-| `DELETE` | `/api/monitors/{id}` | Delete a monitor |
-| `POST` | `/api/monitors/{id}/pause` | Pause or resume monitor checks |
-| `POST` | `/api/monitors/{id}/clear` | Clear heartbeat history |
-| `POST` | `/api/monitors/{id}/toggle-telegram` | Toggle Telegram alerts per monitor |
-| `GET` | `/api/system/drives` | List local drives and disk utilization |
-| `GET` | `/api/settings` | Get Telegram alert settings |
-| `POST` | `/api/settings` | Save Telegram alert settings |
-| `POST` | `/api/settings/telegram/test` | Send test Telegram notification |
-| `GET` | `/api/status-pages` | List status page configurations |
-| `GET` | `/api/status-page/{slug}` | Get status page configuration with components |
-| `POST` | `/api/status-page` | Create or update status page |
-| `DELETE` | `/api/status-page/{slug}` | Delete status page |
-| `POST` | `/api/status-page/incident` | Post an incident banner |
-| `DELETE` | `/api/status-page/incident/{id}` | Resolve/delete an incident banner |
-| `GET` | `/status` / `/status/{slug}` | Zero-auth standalone public status page |
-| `WS` | `/ws/uptime` | Real-time WebSocket event stream |
-
-</details>
-
-| Method | Endpoint | Description |
-|---|---|---|
-| `GET` | `/files/browse` | Browse directory |
-| `POST` | `/files/read` | Read file contents |
-| `POST` | `/files/write` | Write file contents |
-| `POST` | `/files/delete` | Delete a file |
-| `POST` | `/files/mkdir` | Create a directory |
-| `POST` | `/files/git-clone` | Clone a Git repository |
-| `POST` | `/files/chmod` | Change file permissions |
+| `GET` | `/files/browse?path=` | List a folder |
+| `POST` | `/files/read` | Read a file |
+| `POST` | `/files/write` | Write a file |
+| `POST` | `/files/delete` | Delete a file or folder |
+| `POST` | `/files/mkdir` | Create a folder |
+| `POST` | `/files/chmod` | Change permissions |
+| `POST` | `/files/git-clone` | Clone a repository |
 | `GET` | `/files/download` | Download a file |
-| `POST` | `/files/upload` | Upload a file |
+| `POST` | `/files/upload?path=` | Upload files |
+| `WS` | `/ws/terminal?protocol=v2` | Terminal session |
 
 </details>
 
 <details>
-<summary><strong>Terminal</strong></summary>
+<summary><strong>AI assistant</strong></summary>
 
-| Method | Endpoint | Description |
+| Method | Path | Description |
 |---|---|---|
-| `WS` | `/ws/terminal` | WebSocket terminal session |
+| `GET` | `/ai/status` | Whether a provider is configured |
+| `POST` | `/ai/chat` | Chat |
+| `POST` | `/ai/analyze` | Analyze server state |
 
 </details>
 
 ---
 
-## Repository Structure
+## Project layout
 
 ```
 server-dashboard/
-├── backend/                    # Python FastAPI application root
-│   ├── main.py                 # Core FastAPI entrypoint
-│   ├── config.py               # Shared backend configurations & state caches
-│   ├── database.py             # Database connections & operations
-│   ├── battery.py              # Battery monitor checker
-│   ├── routers/                # Decoupled backend API endpoints
-│   └── ai/                     # Standalone AI agent logic
-├── frontend/                   # UI Single Page Application root
-│   ├── index.html              # Main SPA layout structure
-│   ├── gridcore.jpg            # Application logo
-│   └── static/                 # Static CSS stylesheet and modular JS files
-├── tests/                      # Unit & integration test suites
-├── logs/                       # Custom service log outputs (gitignored)
-├── .env.example                # Environment template (copy to .env)
-├── requirements.txt            # Python dependencies
-├── users.db                    # SQLite database (local runtime, gitignored)
-├── LICENSE                     # MIT License
-└── CONTRIBUTING.md             # Contribution guidelines
+├── gridcore-rs/              # Rust server
+│   ├── Cargo.toml
+│   └── src/
+│       ├── main.rs           # Startup, routing
+│       ├── config.rs         # Settings from .env
+│       ├── routers/          # auth, metrics, admin, uptime, docker, deploy, files, terminal, ai
+│       ├── services/         # Uptime engine
+│       ├── db/               # Schema and user/session storage
+│       ├── middleware/       # Auth
+│       └── static_embed.rs   # Serves the frontend
+├── frontend/
+│   ├── index.html            # The app
+│   ├── status.html           # Public status page
+│   └── static/
+│       ├── css/astryx.css    # Design tokens and page styles
+│       └── js/               # One file per page
+├── docs/
+├── .env.example
+└── LICENSE
 ```
 
 ---
 
 ## Security
 
-- Passwords are hashed with **PBKDF2-HMAC-SHA256** (150,000 iterations + random salt)
-- Session tokens are cryptographically random, stored server-side in-memory
-- Session cookie is HTTP-only (`secure=False` currently; set `True` under HTTPS)
-- API docs are admin-restricted by middleware
-- File manager uses path safety checks (`is_safe_path`)
+- Passwords are hashed with PBKDF2-HMAC-SHA256 (150,000 iterations, random salt).
+- Sessions are random tokens stored in SQLite, so they survive restarts. They expire after `SESSION_TIMEOUT_MINUTES`.
+- The session cookie is `HttpOnly` and `SameSite=Lax`. It is **not** marked `Secure`, so put the dashboard behind HTTPS (a reverse proxy or a Cloudflare tunnel) if it is reachable from outside your network.
+- The terminal, file manager and deploy pages give real control of the server. Only give `operator` and `admin` to people you trust.
 
-### Production Hardening Checklist
+Before exposing GridCore to the internet:
 
-- [ ] Rotate Telegram token/chat values
-- [ ] Set cookie `secure=True` under HTTPS
-- [ ] Move session storage to Redis or database
-- [ ] Implement strict allowlist-based file path policy
-- [ ] Add rate limiting and CSRF protections
+- [ ] Set a strong `ADMIN_PASSWORD`, or change the default after the first login
+- [ ] Serve it over HTTPS
+- [ ] Rotate any Telegram or AI keys that were ever committed
+- [ ] Back up `users.db`
 
 ---
 
 ## Troubleshooting
 
-| Issue | Solution |
+| Problem | Fix |
 |---|---|
-| Login fails | Verify admin credentials in `.env`, ensure `users.db` is writable |
-| No Docker data | Ensure Docker is installed and `docker ps` works for the running user |
-| Port list empty | Ensure `ss` command exists; check Linux permissions |
-| Terminal won't connect | Requires `operator` or `admin` role; ensure shell exists (`$SHELL`) |
-| Telegram not sending | Check `BOT_TOKEN` and `CHAT_ID`; ensure port is pinned in dashboard |
+| `NOT NULL constraint failed: audit_logs.role`, then `database is locked` | The old Python server is still running against an upgraded database. Stop uvicorn and run `gridcore`. |
+| Can't sign in | Check `ADMIN_USERNAME` / `ADMIN_PASSWORD` in `.env`, and that `USERS_DB_PATH` points to the database you expect and is writable |
+| No containers | Make sure `docker ps` works for the user running GridCore |
+| Terminal won't connect | You need the `operator` or `admin` role. On Linux, check that `$SHELL` exists. |
+| Telegram alerts don't arrive | Check `BOT_TOKEN` and `CHAT_ID`, then use the test button in the Telegram settings |
 
 ---
 
-## Known Limitations
+## Known limitations
 
-- Sessions are in-memory (lost on server restart)
-- `run` endpoint uses `shell=True` (powerful but risky)
-- File safety checks are denylist-based, not strict allowlist
-- No pagination for large directory listings
-- No built-in backup/restore for the database
+- The terminal runs the shell over pipes, not a PTY. Full-screen programs like `vim` and `top` don't work, and error output (stderr) is not shown.
+- Cloudflared routes can be listed but not created from the dashboard.
+- Large folders are listed without pagination.
+- There is no built-in backup or restore.
 
 ---
 
 ## Contributing
 
-Contributions are welcome! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
+2. Create a branch from `dev` (`git checkout -b feature/my-change dev`)
+3. Commit your changes
+4. Push and open a pull request into `dev`
 
 ---
 
 ## License
 
-This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
-
----
-
-<div align="center">
-
-**Built with FastAPI, SQLite, and vanilla JS**
-
-</div>
+MIT, see [LICENSE](LICENSE).
