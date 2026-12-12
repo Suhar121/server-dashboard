@@ -1,4 +1,66 @@
 // Metrics and Monitoring
+    // Shared load thresholds so every meter on the page agrees on colour.
+    function loadLevel(pct) {
+      if (pct >= 85) return "is-hot";
+      if (pct >= 60) return "is-warm";
+      return "";
+    }
+
+    function setMeter(id, pct) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const v = Number.isFinite(pct) ? Math.min(100, Math.max(0, pct)) : 0;
+      el.classList.remove("is-hot", "is-warm", "is-empty");
+      if (!Number.isFinite(pct)) el.classList.add("is-empty");
+      else if (loadLevel(v)) el.classList.add(loadLevel(v));
+      el.setAttribute("aria-valuenow", String(Math.round(v)));
+      const fill = el.querySelector(".ov-meter-fill");
+      if (fill) fill.style.width = `${v}%`;
+    }
+
+    // Per-core load card. Builds the rows once per core count, then only updates
+    // widths and numbers so the bars animate between polls.
+    function renderCpuCores(wrap, cpus) {
+      const loads = cpus.map((v) => Math.min(100, Math.max(0, Number(v) || 0)));
+
+      if (wrap.dataset.cores !== String(loads.length)) {
+        wrap.dataset.cores = String(loads.length);
+        wrap.innerHTML = `
+          <div class="cpu-core-summary">
+            <div class="cpu-core-stat"><span class="cpu-core-stat-label">Average</span><span class="cpu-core-stat-value" data-stat="avg">0%</span></div>
+            <div class="cpu-core-stat"><span class="cpu-core-stat-label">Peak</span><span class="cpu-core-stat-value" data-stat="peak">0%</span></div>
+            <div class="cpu-core-stat"><span class="cpu-core-stat-label">Busy (&ge;60%)</span><span class="cpu-core-stat-value" data-stat="busy">0</span></div>
+          </div>
+          <div class="cpu-core-grid">
+            ${loads.map((_, i) => `
+              <div class="cpu-core-row">
+                <span class="cpu-core-label">${String(i + 1).padStart(2, "0")}</span>
+                <div class="cpu-core-bar-wrap"><div class="cpu-core-bar-fill"></div></div>
+                <span class="cpu-core-percent">0%</span>
+              </div>`).join("")}
+          </div>`;
+      }
+
+      const rows = wrap.querySelectorAll(".cpu-core-row");
+      loads.forEach((load, i) => {
+        const row = rows[i];
+        const pct = Math.round(load);
+        row.title = `Core ${i + 1}: ${load.toFixed(1)}% load`;
+        row.classList.toggle("is-hot", pct >= 85);
+        row.classList.toggle("is-warm", pct >= 60 && pct < 85);
+        row.querySelector(".cpu-core-bar-fill").style.width = `${pct}%`;
+        row.querySelector(".cpu-core-percent").textContent = `${pct}%`;
+      });
+
+      const avg = loads.reduce((a, b) => a + b, 0) / loads.length;
+      const peakIdx = loads.indexOf(Math.max(...loads));
+      wrap.querySelector('[data-stat="avg"]').textContent = `${Math.round(avg)}%`;
+      wrap.querySelector('[data-stat="peak"]').innerHTML =
+        `${Math.round(loads[peakIdx])}%<small>core ${peakIdx + 1}</small>`;
+      wrap.querySelector('[data-stat="busy"]').innerHTML =
+        `${loads.filter((v) => v >= 60).length}<small>of ${loads.length}</small>`;
+    }
+
     function getThemeChartPalette(theme) {
       const palette = {
         light: {
@@ -19,6 +81,66 @@
             cpu: { border: "#60a5fa", bg: "rgba(96,165,250,0.16)" },
             ram: { border: "#34d399", bg: "rgba(52,211,153,0.16)" },
             battery: { border: "#fbbf24", bg: "rgba(251,191,36,0.16)" },
+          }
+        },
+        neutral: {
+          tick: "#64748b",
+          grid: "rgba(15,23,42,0.06)",
+          legend: "#0f172a",
+          metrics: {
+            cpu: { border: "#0866ff", bg: "rgba(8,102,255,0.14)" },
+            ram: { border: "#059669", bg: "rgba(5,150,105,0.14)" },
+            battery: { border: "#d97706", bg: "rgba(217,119,6,0.14)" },
+          }
+        },
+        matcha: {
+          tick: "#a7f3d0",
+          grid: "rgba(52,211,153,0.08)",
+          legend: "#ecfdf5",
+          metrics: {
+            cpu: { border: "#10b981", bg: "rgba(16,185,129,0.16)" },
+            ram: { border: "#34d399", bg: "rgba(52,211,153,0.16)" },
+            battery: { border: "#a3e635", bg: "rgba(163,230,53,0.16)" },
+          }
+        },
+        butter: {
+          tick: "#fef08a",
+          grid: "rgba(234,179,8,0.08)",
+          legend: "#fefce8",
+          metrics: {
+            cpu: { border: "#eab308", bg: "rgba(234,179,8,0.16)" },
+            ram: { border: "#84cc16", bg: "rgba(132,204,22,0.16)" },
+            battery: { border: "#f59e0b", bg: "rgba(245,158,11,0.16)" },
+          }
+        },
+        chocolate: {
+          tick: "#fed7aa",
+          grid: "rgba(249,115,22,0.08)",
+          legend: "#fff7ed",
+          metrics: {
+            cpu: { border: "#f97316", bg: "rgba(249,115,22,0.16)" },
+            ram: { border: "#fb923c", bg: "rgba(251,146,60,0.16)" },
+            battery: { border: "#ea580c", bg: "rgba(234,88,12,0.16)" },
+          }
+        },
+        gothic: {
+          tick: "#a1a1aa",
+          grid: "rgba(255,255,255,0.08)",
+          legend: "#ffffff",
+          metrics: {
+            cpu: { border: "#00f0ff", bg: "rgba(0,240,255,0.16)" },
+            ram: { border: "#22c55e", bg: "rgba(34,197,94,0.16)" },
+            battery: { border: "#facc15", bg: "rgba(250,204,21,0.16)" },
+          }
+        },
+        y2k: {
+          tick: "#86efac",
+          grid: "rgba(0,255,170,0.1)",
+          legend: "#f0fdf4",
+          metrics: {
+            cpu: { border: "#00ffaa", bg: "rgba(0,255,170,0.18)" },
+            ram: { border: "#38bdf8", bg: "rgba(56,189,248,0.18)" },
+            battery: { border: "#f43f5e", bg: "rgba(244,63,94,0.18)" },
           }
         },
         car: {
@@ -339,42 +461,79 @@
         labels: [],
         datasets: [
           {
-            label: "CPU %",
+            label: "CPU",
             data: [],
             borderColor: "#4db7ff",
-            backgroundColor: "rgba(77,183,255,0.18)",
-            fill: false,
-            tension: 0.28,
-            pointRadius: 1.8,
+            backgroundColor: "rgba(77,183,255,0.12)",
+            fill: "origin",
+            tension: 0.35,
+            borderWidth: 2,
+            pointRadius: 0,
+            pointHoverRadius: 4,
           },
           {
-            label: "RAM %",
+            label: "Memory",
             data: [],
             borderColor: "#22c55e",
-            backgroundColor: "rgba(34,197,94,0.16)",
+            backgroundColor: "rgba(34,197,94,0.08)",
             fill: false,
-            tension: 0.28,
-            pointRadius: 1.8,
+            tension: 0.35,
+            borderWidth: 2,
+            pointRadius: 0,
+            pointHoverRadius: 4,
           },
           {
-            label: "Battery %",
+            label: "Battery",
             data: [],
             borderColor: "#f59e0b",
-            backgroundColor: "rgba(245,158,11,0.16)",
+            backgroundColor: "rgba(245,158,11,0.1)",
             fill: false,
-            tension: 0.28,
-            pointRadius: 1.8,
+            tension: 0.35,
+            borderWidth: 1.5,
+            borderDash: [4, 4],
+            pointRadius: 0,
+            pointHoverRadius: 4,
+            hidden: true,
           }
         ]
       },
       options: {
         responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        interaction: { mode: "index", intersect: false },
         scales: {
-          y: { beginAtZero: true, max: 100, ticks: { color: "#9eb2dd" }, grid: { color: "rgba(158,178,221,0.14)" } },
-          x: { ticks: { color: "#9eb2dd" }, grid: { color: "rgba(158,178,221,0.08)" } }
+          y: {
+            beginAtZero: true,
+            max: 100,
+            border: { display: false },
+            ticks: { color: "#9eb2dd", stepSize: 25, callback: (v) => `${v}%`, font: { size: 11 } },
+            grid: { color: "rgba(158,178,221,0.14)" }
+          },
+          x: {
+            border: { display: false },
+            ticks: { color: "#9eb2dd", maxTicksLimit: 6, maxRotation: 0, font: { size: 11 } },
+            grid: { display: false, color: "rgba(158,178,221,0.08)" }
+          }
         },
         plugins: {
-          legend: { labels: { color: "#e2ebff" } }
+          legend: {
+            position: "top",
+            align: "end",
+            labels: {
+              color: "#e2ebff",
+              usePointStyle: true,
+              pointStyle: "circle",
+              boxWidth: 8,
+              boxHeight: 8,
+              padding: 16,
+              font: { size: 12 },
+              filter: (item, data) => !data.datasets[item.datasetIndex].hidden,
+            }
+          },
+          tooltip: {
+            callbacks: { label: (ctx) => ` ${ctx.dataset.label}: ${Math.round(ctx.parsed.y)}%` }
+          }
         }
       }
     });
@@ -557,18 +716,28 @@
 
         if (data.percent === null || data.percent === undefined) {
           lastBatteryPercent = null;
-          document.getElementById("batteryValue").innerText = "N/A";
-          document.getElementById("batteryMode").innerText = "Battery info unavailable";
+          document.getElementById("batteryValue").innerText = "AC";
+          document.getElementById("batteryMode").innerText = "No battery, running on mains power";
+          setMeter("batteryMeter", NaN);
           return;
         }
 
         lastBatteryPercent = Number(data.percent);
         document.getElementById("batteryValue").innerText = `${lastBatteryPercent.toFixed(1)}%`;
-        document.getElementById("batteryMode").innerText = data.plugged ? "Charging" : "On battery";
+        document.getElementById("batteryMode").innerText = data.plugged ? "Plugged in" : "On battery";
+        // Low battery is the risk here, so invert the scale for colour.
+        setMeter("batteryMeter", lastBatteryPercent);
+        const bm = document.getElementById("batteryMeter");
+        if (bm) {
+          bm.classList.remove("is-hot", "is-warm");
+          if (!data.plugged && lastBatteryPercent <= 15) bm.classList.add("is-hot");
+          else if (!data.plugged && lastBatteryPercent <= 35) bm.classList.add("is-warm");
+        }
       } catch {
         lastBatteryPercent = null;
-        document.getElementById("batteryValue").innerText = "--%";
-        document.getElementById("batteryMode").innerText = "Battery check failed";
+        document.getElementById("batteryValue").innerText = "--";
+        document.getElementById("batteryMode").innerText = "Could not read power state";
+        setMeter("batteryMeter", NaN);
       }
     }
 
@@ -580,49 +749,40 @@
         const cpu = Number(data.cpu || 0);
         const ram = Number(data.memory || 0);
 
-        document.getElementById("cpuValue").innerText = `${cpu.toFixed(1)}%`;
-        document.getElementById("ramValue").innerText = `${ram.toFixed(1)}%`;
+        document.getElementById("cpuValue").innerText = `${Math.round(cpu)}%`;
+        document.getElementById("ramValue").innerText = `${Math.round(ram)}%`;
+        setMeter("cpuMeter", cpu);
+        setMeter("ramMeter", ram);
+
+        const cpuSub = document.getElementById("cpuSub");
+        if (cpuSub) {
+          cpuSub.innerText = Array.isArray(data.cpus) && data.cpus.length
+            ? `Average across ${data.cpus.length} cores`
+            : "Average across all cores";
+        }
 
         if (data.vmem) {
           const usedGB = (data.vmem.used / (1024 * 1024 * 1024)).toFixed(1);
           const totalGB = (data.vmem.total / (1024 * 1024 * 1024)).toFixed(1);
-          document.getElementById("ramDelta").innerText = `${usedGB} GB / ${totalGB} GB Used`;
+          document.getElementById("ramDelta").innerText = `${usedGB} of ${totalGB} GB in use`;
         } else {
-          document.getElementById("ramDelta").innerText = "Current memory consumption";
+          document.getElementById("ramDelta").innerText = "Share of RAM in use";
         }
+
+        const updated = document.getElementById("ovUpdated");
+        if (updated) {
+          updated.innerText = new Date().toLocaleTimeString([], { hour12: false });
+          updated.closest(".ov-live")?.classList.remove("is-stale");
+        }
+        document.getElementById("sbLiveDot")?.classList.remove("is-stale");
 
         // Render Real Hardware CPU Cores
         if (Array.isArray(data.cpus) && data.cpus.length > 0) {
           const coreCountBadge = document.getElementById("cpuCoreCountBadge");
-          if (coreCountBadge) coreCountBadge.textContent = `${data.cpus.length} Cores ⌵`;
+          if (coreCountBadge) coreCountBadge.textContent = `${data.cpus.length} cores`;
 
           const wrap = document.getElementById("cpuCoresWrap");
-          if (wrap) {
-            wrap.innerHTML = data.cpus.map((coreLoad, idx) => {
-              const loadNum = Number(coreLoad || 0);
-              const rounded = Math.round(loadNum);
-              const isHigh = rounded >= 60;
-
-              let bubbleCount = 1;
-              if (rounded >= 20) bubbleCount = 2;
-              if (rounded >= 45) bubbleCount = 3;
-              if (rounded >= 75) bubbleCount = 4;
-
-              const bubblesHtml = Array(bubbleCount).fill('<div class="workload-bubble"></div>').join('');
-              const badgeClass = isHigh ? "workload-badge-top highlight" : "workload-badge-top";
-              const formattedVal = rounded < 10 ? `0${rounded}` : `${rounded}`;
-
-              return `
-                <div class="workload-col" title="Core ${idx + 1}: ${loadNum.toFixed(1)}% load">
-                  <div class="bubble-stack">
-                    <div class="${badgeClass}">${formattedVal}%</div>
-                    ${bubblesHtml}
-                  </div>
-                  <span class="workload-name">Core ${idx + 1}</span>
-                </div>
-              `;
-            }).join('');
-          }
+          if (wrap) renderCpuCores(wrap, data.cpus);
         }
 
         const nowMs = Date.now();
@@ -645,11 +805,19 @@
         cpuChart.data.datasets[0].data = trendPoints.map((p) => p.cpu);
         cpuChart.data.datasets[1].data = trendPoints.map((p) => p.ram);
         cpuChart.data.datasets[2].data = trendPoints.map((p) => p.battery);
-        cpuChart.update();
+        // Only plot battery on machines that have one.
+        cpuChart.data.datasets[2].hidden = !trendPoints.some((p) => Number.isFinite(p.battery));
+        const chartEmpty = document.getElementById("cpuChartEmpty");
+        if (chartEmpty) chartEmpty.hidden = trendPoints.length >= 2;
+        cpuChart.update("none");
       } catch {
-        document.getElementById("cpuValue").innerText = "--%";
-        document.getElementById("ramValue").innerText = "--%";
-        document.getElementById("ramDelta").innerText = "Connection failed";
+        document.getElementById("cpuValue").innerText = "--";
+        document.getElementById("ramValue").innerText = "--";
+        document.getElementById("ramDelta").innerText = "Lost connection to the server";
+        setMeter("cpuMeter", NaN);
+        setMeter("ramMeter", NaN);
+        document.querySelector(".ov-live")?.classList.add("is-stale");
+        document.getElementById("sbLiveDot")?.classList.add("is-stale");
       }
     }
 

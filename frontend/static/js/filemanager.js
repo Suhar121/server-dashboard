@@ -127,21 +127,67 @@
 
 
 
+    // ---- Browsing state -------------------------------------------------
+    // Items of the folder on screen, plus how they are sorted and filtered.
+    let fmItems = [];
+    let fmSort = { key: "name", dir: 1 };
+    let fmFilterText = "";
+    fileView = localStorage.getItem("fmView") || "list";
+
+    const FM_ICONS = {
+      download: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+      perms: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
+      trash: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>',
+    };
+
+    // Paths come back as "/a/b" on Linux and "D:\a\b" on Windows.
+    function splitFsPath(path) {
+      const p = String(path || "/");
+      const win = /^[A-Za-z]:/.test(p) || (p.includes("\\") && !p.includes("/"));
+      const sep = win ? "\\" : "/";
+      const parts = p.split(/[\\/]+/).filter(Boolean);
+      const crumbs = [];
+      if (win) {
+        let acc = "";
+        parts.forEach((part, i) => {
+          acc = i === 0 ? `${part}\\` : `${acc.replace(/\\$/, "")}\\${part}`;
+          crumbs.push({ label: part, path: acc });
+        });
+      } else {
+        crumbs.push({ label: "/", path: "/" });
+        let acc = "";
+        parts.forEach((part) => {
+          acc += `/${part}`;
+          crumbs.push({ label: part, path: acc });
+        });
+      }
+      return { sep, crumbs };
+    }
+
     function renderBreadcrumb(path) {
       const breadcrumb = document.getElementById("fileBreadcrumb");
-      const parts = path.split("/").filter(p => p);
+      const { crumbs } = splitFsPath(path);
+      // Long paths keep the root and the last three folders visible.
+      const shown = crumbs.length > 5 ? [crumbs[0], null, ...crumbs.slice(-3)] : crumbs;
 
-      let html = '<span class="breadcrumb-item" onclick="browseFiles(\'/\')">' + FILE_ICONS["folder"] + ' root</span>';
+      breadcrumb.innerHTML = shown.map((c, i) => {
+        if (!c) return '<span class="fm-crumb-gap" aria-hidden="true">…</span><span class="breadcrumb-separator" aria-hidden="true">/</span>';
+        const last = i === shown.length - 1;
+        const sep = last ? "" : '<span class="breadcrumb-separator" aria-hidden="true">/</span>';
+        return last
+          ? `<span class="breadcrumb-item fm-crumb is-current" aria-current="page">${esc(c.label)}</span>`
+          : `<button class="breadcrumb-item fm-crumb" data-path="${esc(c.path)}">${esc(c.label)}</button>${sep}`;
+      }).join("");
 
-      let buildPath = "";
-      parts.forEach((part, idx) => {
-        buildPath += "/" + part;
-        const currentPath = buildPath;
-        html += '<span class="breadcrumb-separator">›</span>';
-        html += `<span class="breadcrumb-item" onclick="browseFiles('${currentPath}')">${esc(part)}</span>`;
-      });
+      const up = document.getElementById("fmUpBtn");
+      if (up) up.disabled = crumbs.length <= 1;
+      const dropTarget = document.getElementById("fmDropTarget");
+      if (dropTarget) dropTarget.textContent = `Into ${crumbs.length ? crumbs[crumbs.length - 1].label : "this folder"}`;
+    }
 
-      breadcrumb.innerHTML = html;
+    function browseParentDir() {
+      const { crumbs } = splitFsPath(currentPath);
+      if (crumbs.length > 1) browseFiles(crumbs[crumbs.length - 2].path);
     }
 
     async function browseFiles(path) {
@@ -159,131 +205,210 @@
         const data = await res.json();
 
         if (data.type === "file") {
-          // It's a file, open editor
           await openFileEditor(requestedPath);
           return;
         }
 
-        // It's a directory
+        const changedFolder = (data.path || requestedPath) !== currentPath;
         currentPath = data.path || requestedPath;
         lastDirectoryPath = currentPath;
+        if (changedFolder) {
+          fmFilterText = "";
+          const filter = document.getElementById("fmFilter");
+          if (filter) filter.value = "";
+        }
         renderBreadcrumb(currentPath);
-        renderFileList(data.items || []);
+        fmItems = data.items || [];
+        renderFileList();
       } catch (e) {
         msg.innerText = e.message || "Failed to browse directory.";
       }
     }
 
-    function renderFileList(items) {
+    function visibleFmItems() {
+      const q = fmFilterText.trim().toLowerCase();
+      const items = q ? fmItems.filter((i) => i.name.toLowerCase().includes(q)) : fmItems.slice();
+      const { key, dir } = fmSort;
+      items.sort((a, b) => {
+        if (a.is_directory !== b.is_directory) return a.is_directory ? -1 : 1; // folders first
+        let r = 0;
+        if (key === "size") r = (a.size || 0) - (b.size || 0);
+        else if (key === "modified") r = (a.modified || 0) - (b.modified || 0);
+        else r = a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+        return r * dir;
+      });
+      return items;
+    }
+
+    function renderFileList() {
       const gridView = document.getElementById("fileGridView");
       const listView = document.getElementById("fileListView");
+      const head = document.getElementById("fmListHead");
+      const items = visibleFmItems();
+
+      document.getElementById("gridViewBtn")?.classList.toggle("active", fileView === "grid");
+      document.getElementById("listViewBtn")?.classList.toggle("active", fileView === "list");
+      document.getElementById("gridViewBtn")?.setAttribute("aria-pressed", String(fileView === "grid"));
+      document.getElementById("listViewBtn")?.setAttribute("aria-pressed", String(fileView === "list"));
 
       if (fileView === "grid") {
         renderGridView(items);
-        gridView.style.display = "grid";
+        gridView.style.display = "";
         listView.style.display = "none";
+        if (head) head.style.display = "none";
       } else {
         renderListView(items);
         gridView.style.display = "none";
-        listView.style.display = "block";
+        listView.style.display = "";
+        if (head) head.style.display = "";
       }
+
+      document.querySelectorAll(".fm-sort").forEach((btn) => {
+        const active = btn.dataset.sort === fmSort.key;
+        btn.classList.toggle("is-sorted", active);
+        btn.dataset.dir = active ? (fmSort.dir === 1 ? "asc" : "desc") : "";
+        btn.setAttribute("aria-sort", active ? (fmSort.dir === 1 ? "ascending" : "descending") : "none");
+      });
+
+      const folders = fmItems.filter((i) => i.is_directory).length;
+      const files = fmItems.length - folders;
+      const status = document.getElementById("fmStatus");
+      if (status) {
+        const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+        const base = `${plural(folders, "folder")}, ${plural(files, "file")}`;
+        status.textContent = fmFilterText ? `${items.length} of ${fmItems.length} shown · ${base}` : base;
+      }
+    }
+
+    function fmEmptyText() {
+      return fmFilterText ? `Nothing here matches "${esc(fmFilterText)}"` : "This folder is empty. Drop files here to upload.";
+    }
+
+    function fmItemAttrs(item) {
+      return `data-path="${esc(item.path)}" data-name="${esc(item.name)}" data-dir="${item.is_directory ? 1 : 0}" data-perms="${esc(item.permissions || "")}"`;
+    }
+
+    function fmRowActions(item) {
+      return `
+        <button class="fm-icon-btn" data-action="download" title="Download" aria-label="Download ${esc(item.name)}">${FM_ICONS.download}</button>
+        <button class="fm-icon-btn" data-action="perms" title="Permissions" aria-label="Permissions for ${esc(item.name)}">${FM_ICONS.perms}</button>
+        <button class="fm-icon-btn is-danger" data-action="delete" title="Delete" aria-label="Delete ${esc(item.name)}">${FM_ICONS.trash}</button>`;
+    }
+
+    function fmModified(ts) {
+      if (!ts) return "";
+      const d = new Date(ts * 1000);
+      const sameYear = d.getFullYear() === new Date().getFullYear();
+      return d.toLocaleDateString(undefined, { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) })
+        + (sameYear ? ` ${d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })}` : "");
     }
 
     function renderGridView(items) {
       const gridView = document.getElementById("fileGridView");
-
       if (!items.length) {
-        gridView.innerHTML = '<div class="muted" style="grid-column: 1/-1; text-align: center; padding: 40px;">Empty directory</div>';
+        gridView.innerHTML = `<div class="fm-empty">${fmEmptyText()}</div>`;
         return;
       }
-
-      gridView.innerHTML = items.map(item => {
-        const icon = getFileIcon(item);
-        const size = item.is_directory ? "Folder" : formatFileSize(item.size);
-        const perms = item.permissions || "---";
-        const DL = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
-        const KEY = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>';
-        const TRASH = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>';
-
-        const downloadAction = item.is_directory
-          ? `<button title="Download Folder" onclick="downloadFolder('${esc(item.path)}')">${DL}</button>`
-          : `<button title="Download" onclick="downloadFile('${esc(item.path)}')">${DL}</button>`;
-
-        return `
-          <div class="file-item" onclick="handleFileClick('${esc(item.path)}', ${item.is_directory})" ondblclick="handleFileDoubleClick('${esc(item.path)}', ${item.is_directory})">
-            <div class="file-item-actions" onclick="event.stopPropagation()">
-              ${downloadAction}
-              <button title="Permissions" onclick="openPermissionsModal('${esc(item.path)}', '${perms}')">${KEY}</button>
-              <button title="Delete" onclick="deleteFileOrFolder('${esc(item.path)}', '${esc(item.name)}')">${TRASH}</button>
-            </div>
-            <div class="file-icon">${icon}</div>
-            <div class="file-name">${esc(item.name)}</div>
-            <div class="file-meta">${size} • ${perms}</div>
-          </div>
-        `;
-      }).join("");
+      gridView.innerHTML = items.map((item) => `
+        <div class="file-item fm-tile ${item.is_directory ? "is-dir" : ""}" ${fmItemAttrs(item)} tabindex="0" role="button" aria-label="${item.is_directory ? "Folder" : "File"} ${esc(item.name)}">
+          <div class="file-icon fm-tile-icon">${getFileIcon(item)}</div>
+          <div class="file-name fm-tile-name" title="${esc(item.name)}">${esc(item.name)}</div>
+          <div class="file-meta fm-tile-meta">${item.is_directory ? "Folder" : formatFileSize(item.size)}</div>
+          <div class="file-item-actions fm-tile-actions">${fmRowActions(item)}</div>
+        </div>`).join("");
     }
 
     function renderListView(items) {
       const listView = document.getElementById("fileListView");
-
       if (!items.length) {
-        listView.innerHTML = '<li class="muted" style="text-align: center; padding: 40px;">Empty directory</li>';
+        listView.innerHTML = `<li class="fm-empty">${fmEmptyText()}</li>`;
         return;
       }
-
-      listView.innerHTML = items.map(item => {
-        const icon = getFileIcon(item);
-        const size = item.is_directory ? "Folder" : formatFileSize(item.size);
-        const modified = new Date(item.modified * 1000).toLocaleString();
-        const perms = item.permissions || "---";
-        const DL = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
-        const KEY = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>';
-        const TRASH = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>';
-        const FOLDER_OPEN = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4l3 3h7a2 2 0 0 1 2 2v1M5 19l5-5 3 3 5-5"/></svg>';
-        const EDIT = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>';
-
-        const downloadAction = item.is_directory
-          ? `<button class="btn-outline" onclick="event.stopPropagation(); downloadFolder('${esc(item.path)}')" style="height:28px;width:28px;padding:0;">${DL}</button>`
-          : `<button class="btn-outline" onclick="event.stopPropagation(); downloadFile('${esc(item.path)}')" style="height:28px;width:28px;padding:0;">${DL}</button>`;
-
-        return `
-          <li class="file-list-item" onclick="handleFileClick('${esc(item.path)}', ${item.is_directory})" ondblclick="handleFileDoubleClick('${esc(item.path)}', ${item.is_directory})">
-            <div class="file-icon" style="font-size:1.2rem; margin:0;">${icon}</div>
-            <div class="file-name">${esc(item.name)}</div>
-            <div class="file-meta">${size}</div>
-            <div class="file-meta">${modified}</div>
-            <div class="file-meta">${perms}</div>
-            <div style="display:flex;gap:4px;">
-              ${downloadAction}
-              <button class="btn-outline" onclick="event.stopPropagation(); openPermissionsModal('${esc(item.path)}', '${perms}')" style="height:28px;width:28px;padding:0;">${KEY}</button>
-              <button class="btn-outline" onclick="event.stopPropagation(); ${item.is_directory ? 'browseFiles' : 'openFileEditor'}('${esc(item.path)}')" style="height:28px;padding:0 8px;font-size:0.75rem;">
-                ${item.is_directory ? FOLDER_OPEN + ' Open' : EDIT + ' Edit'}
-              </button>
-              <button class="btn-danger" onclick="event.stopPropagation(); deleteFileOrFolder('${esc(item.path)}', '${esc(item.name)}')" style="height:28px;width:28px;padding:0;">${TRASH}</button>
-            </div>
-          </li>
-        `;
-      }).join("");
+      listView.innerHTML = items.map((item) => `
+        <li class="file-list-item fm-row ${item.is_directory ? "is-dir" : ""}" ${fmItemAttrs(item)} tabindex="0" role="button" aria-label="${item.is_directory ? "Folder" : "File"} ${esc(item.name)}">
+          <span class="fm-name"><span class="file-icon fm-row-icon">${getFileIcon(item)}</span><span class="fm-name-text" title="${esc(item.name)}">${esc(item.name)}</span></span>
+          <span class="fm-cell">${fmModified(item.modified)}</span>
+          <span class="fm-cell fm-num">${item.is_directory ? "—" : formatFileSize(item.size)}</span>
+          <span class="fm-cell fm-col-perms">${esc(item.permissions || "")}</span>
+          <span class="fm-row-actions">${fmRowActions(item)}</span>
+        </li>`).join("");
     }
 
-    function handleFileClick(path, isDirectory) {
-      // Single click - just select (could add selection highlight here)
+    // One listener for both views: open on click or Enter, row actions by data-action.
+    function openFmItem(el) {
+      if (!el) return;
+      const path = el.dataset.path;
+      if (el.dataset.dir === "1") browseFiles(path);
+      else openFileEditor(path);
     }
+
+    (function initFileManagerEvents() {
+      const panel = document.getElementById("fmPanel");
+      if (!panel) return;
+
+      panel.addEventListener("click", (e) => {
+        const crumb = e.target.closest(".fm-crumb[data-path]");
+        if (crumb) { browseFiles(crumb.dataset.path); return; }
+
+        const sort = e.target.closest(".fm-sort");
+        if (sort) {
+          const key = sort.dataset.sort;
+          fmSort = fmSort.key === key ? { key, dir: -fmSort.dir } : { key, dir: key === "name" ? 1 : -1 };
+          renderFileList();
+          return;
+        }
+
+        const item = e.target.closest("[data-path][data-dir]");
+        if (!item) return;
+        const action = e.target.closest("[data-action]")?.dataset.action;
+        if (action === "download") {
+          item.dataset.dir === "1" ? downloadFolder(item.dataset.path) : downloadFile(item.dataset.path);
+        } else if (action === "perms") {
+          openPermissionsModal(item.dataset.path, item.dataset.perms);
+        } else if (action === "delete") {
+          deleteFileOrFolder(item.dataset.path, item.dataset.name);
+        } else {
+          openFmItem(item);
+        }
+      });
+
+      panel.addEventListener("keydown", (e) => {
+        const item = e.target.closest?.("[data-path][data-dir]");
+        if (!item || e.target !== item) return;
+        if (e.key === "Enter") { e.preventDefault(); openFmItem(item); }
+        else if (e.key === "Backspace") { e.preventDefault(); browseParentDir(); }
+        else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          const all = [...panel.querySelectorAll("[data-path][data-dir]")].filter((n) => n.offsetParent);
+          const next = all[all.indexOf(item) + (e.key === "ArrowDown" ? 1 : -1)];
+          next?.focus();
+        }
+      });
+
+      const filter = document.getElementById("fmFilter");
+      filter?.addEventListener("input", () => { fmFilterText = filter.value; renderFileList(); });
+      filter?.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") { filter.value = ""; fmFilterText = ""; renderFileList(); }
+        if (e.key === "Enter") panel.querySelector("[data-path][data-dir]")?.focus();
+      });
+
+      // Close any open toolbar menu when clicking elsewhere.
+      document.addEventListener("click", (e) => {
+        document.querySelectorAll(".fm-menu[open]").forEach((d) => { if (!d.contains(e.target)) d.open = false; });
+      });
+    })();
+
+    function handleFileClick(path, isDirectory) {}
 
     function handleFileDoubleClick(path, isDirectory) {
-      if (isDirectory) {
-        browseFiles(path);
-      } else {
-        openFileEditor(path);
-      }
+      if (isDirectory) browseFiles(path);
+      else openFileEditor(path);
     }
 
     function switchView(view) {
       fileView = view;
-      document.getElementById("gridViewBtn").classList.toggle("active", view === "grid");
-      document.getElementById("listViewBtn").classList.toggle("active", view === "list");
-      browseFiles(currentPath);
+      localStorage.setItem("fmView", view);
+      renderFileList();
     }
 
     function refreshCurrentDir() {
@@ -514,7 +639,13 @@
     async function uploadSelectedFile(event) {
       const fileInput = event.target;
       if (!fileInput.files.length) return;
-      
+
+      if (fileInput.files.length > 1) {
+        await uploadFilesWithProgress(Array.from(fileInput.files), false);
+        fileInput.value = "";
+        return;
+      }
+
       const file = fileInput.files[0];
       const msg = document.getElementById("fileManagerMsg");
       msg.innerText = `Uploading ${file.name}...`;
@@ -785,6 +916,7 @@ window.renderFileManagerEnvVault = renderFileManagerEnvVault;
 window.loadFileManagerEnvVault = loadFileManagerEnvVault;
 window.saveFileManagerEnvVault = saveFileManagerEnvVault;
 window.renderBreadcrumb = renderBreadcrumb;
+window.browseParentDir = browseParentDir;
 window.browseFiles = browseFiles;
 window.renderFileList = renderFileList;
 window.renderGridView = renderGridView;

@@ -159,6 +159,9 @@ async fn handle_terminal_socket(socket: WebSocket, protocol_v2: bool) {
                 };
 
                 if !input_str.is_empty() {
+                    // The shell runs on pipes, not a PTY, so it needs "\n" to end a
+                    // line. Browsers send Enter as "\r", which would never submit.
+                    let input_str = input_str.replace("\r\n", "\n").replace('\r', "\n");
                     let _ = stdin.write_all(input_str.as_bytes()).await;
                     let _ = stdin.flush().await;
                 }

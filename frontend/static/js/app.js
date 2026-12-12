@@ -162,7 +162,7 @@
       }
     }
 
-    const SUPPORTED_THEMES = ["light", "dark", "car", "batman", "builder", "coding", "networking"];
+    const SUPPORTED_THEMES = ["dark", "neutral", "matcha", "butter", "chocolate", "gothic", "y2k", "light", "car", "batman", "builder", "coding", "networking"];
 
     function setTheme(theme) {
       const selected = SUPPORTED_THEMES.includes(theme) ? theme : "light";
@@ -182,10 +182,100 @@
     }
 
     
-    function toggleSidebar() {
+    function applySidebarCollapsed(collapsed) {
       const sidebar = document.querySelector('.app-sidebar');
-      sidebar.classList.toggle('collapsed');
+      if (!sidebar) return;
+      sidebar.classList.toggle('collapsed', collapsed);
+      const btn = document.getElementById('sidebarCollapseBtn');
+      if (btn) {
+        btn.setAttribute('aria-expanded', String(!collapsed));
+        const label = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+        btn.setAttribute('aria-label', label);
+        btn.title = label;
+      }
     }
+
+    function toggleSidebar() {
+      const collapsed = !document.querySelector('.app-sidebar')?.classList.contains('collapsed');
+      localStorage.setItem('sidebarCollapsed', collapsed ? '1' : '0');
+      applySidebarCollapsed(collapsed);
+      if (typeof requestFitActiveTerminal === 'function') setTimeout(requestFitActiveTerminal, 260);
+    }
+
+    applySidebarCollapsed(localStorage.getItem('sidebarCollapsed') === '1');
+
+    // Footer identity: name, role, and an initial for the avatar.
+    function setSidebarUser(user) {
+      const name = document.getElementById('authInfo');
+      const role = document.getElementById('authRole');
+      const avatar = document.getElementById('authAvatar');
+      if (!user) {
+        if (name) name.textContent = 'Not signed in';
+        if (role) role.textContent = '';
+        if (avatar) avatar.textContent = '?';
+        return;
+      }
+      const roleText = String(user.role || '');
+      if (name) name.textContent = user.username;
+      if (role) role.textContent = roleText.charAt(0).toUpperCase() + roleText.slice(1);
+      if (avatar) avatar.textContent = String(user.username || '?').charAt(0).toUpperCase();
+    }
+
+    async function loadServerIdentity() {
+      const label = document.getElementById('serverNameLabel');
+      if (!label) return;
+      try {
+        const res = await apiFetch('/server-info', {}, { silent: true });
+        const data = await res.json();
+        label.textContent = data.server_name || data.hostname || location.hostname;
+        label.parentElement.title = data.hostname ? `Host: ${data.hostname}` : 'Connected server';
+      } catch {
+        label.textContent = location.hostname;
+      }
+    }
+
+    // "Jump to" filter: narrows the nav as you type, Enter opens the first match,
+    // Escape clears. Ctrl/Cmd+K focuses it from anywhere.
+    (function initSidebarSearch() {
+      const input = document.getElementById('sidebarSearch');
+      if (!input) return;
+      const kbd = document.getElementById('sidebarSearchKbd');
+      if (kbd && /Mac|iPhone|iPad/.test(navigator.platform)) kbd.textContent = '⌘ K';
+
+      const visibleMatches = () => [...document.querySelectorAll('.sb-item')]
+        .filter((b) => b.style.display !== 'none' && !b.classList.contains('sb-filtered'));
+
+      function applyFilter() {
+        const q = input.value.trim().toLowerCase();
+        document.querySelectorAll('.sb-item').forEach((b) => {
+          b.classList.toggle('sb-filtered', !!q && !(b.dataset.label || '').includes(q));
+        });
+        document.querySelectorAll('.sb-section').forEach((sec) => {
+          const any = [...sec.querySelectorAll('.sb-item')].some((b) => b.style.display !== 'none' && !b.classList.contains('sb-filtered'));
+          sec.classList.toggle('sb-filtered', !!q && !any);
+        });
+        const none = document.getElementById('sidebarNoMatch');
+        if (none) none.hidden = !q || visibleMatches().length > 0;
+      }
+
+      input.addEventListener('input', applyFilter);
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          const first = visibleMatches()[0];
+          if (first) { first.click(); input.value = ''; applyFilter(); input.blur(); }
+        } else if (e.key === 'Escape') {
+          input.value = ''; applyFilter(); input.blur();
+        }
+      });
+      document.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+          e.preventDefault();
+          if (document.querySelector('.app-sidebar')?.classList.contains('collapsed')) applySidebarCollapsed(false);
+          input.focus();
+          input.select();
+        }
+      });
+    })();
 
     function toggleMobileDrawer() {
       document.getElementById('mobileDrawer').classList.toggle('open');
@@ -206,10 +296,14 @@
     let portsSectionCollapsed = false;
     function togglePortsSection() {
       portsSectionCollapsed = !portsSectionCollapsed;
-      const body = document.getElementById('portsSectionBody');
+      // Collapse only the list, so the toggle itself stays reachable.
+      const body = document.getElementById('portsListWrap') || document.getElementById('portsSectionBody');
       const icon = document.getElementById('portsToggleIcon');
       if (body) body.style.display = portsSectionCollapsed ? 'none' : '';
-      if (icon) icon.style.transform = portsSectionCollapsed ? 'rotate(180deg)' : 'rotate(0deg)';
+      if (icon) {
+        icon.style.transform = portsSectionCollapsed ? 'rotate(180deg)' : 'rotate(0deg)';
+        icon.setAttribute('aria-label', portsSectionCollapsed ? 'Expand listeners' : 'Collapse listeners');
+      }
     }
 
     function toggleTheme() {
@@ -268,7 +362,7 @@
       if (mobileLogoutBtn) mobileLogoutBtn.style.display = "none";
       const mobileChangePasswordBtn = document.getElementById("mobileChangePasswordBtn");
       if (mobileChangePasswordBtn) mobileChangePasswordBtn.style.display = "none";
-      document.getElementById("authInfo").innerText = "Not logged in";
+      setSidebarUser(null);
       const mInfo = document.getElementById("mobileAuthInfo");
       if (mInfo) mInfo.textContent = "Not logged in";
       exitTerminalFullscreenIfActive();
@@ -351,7 +445,8 @@
       if (mobileLogoutBtn) mobileLogoutBtn.style.display = "inline-flex";
       const mobileChangePasswordBtn = document.getElementById("mobileChangePasswordBtn");
       if (mobileChangePasswordBtn) mobileChangePasswordBtn.style.display = "inline-flex";
-      document.getElementById("authInfo").innerText = `${currentUser.username} (${currentUser.role})`;
+      setSidebarUser(currentUser);
+      loadServerIdentity();
       const mInfo = document.getElementById("mobileAuthInfo");
       if (mInfo) mInfo.textContent = `${currentUser.username} (${currentUser.role})`;
 
@@ -360,7 +455,7 @@
       const addPinnedPortBtn = document.getElementById("addPinnedPortBtn");
       if (addPinnedPortBtn) addPinnedPortBtn.disabled = !canOperate;
       document.getElementById("addTodoBtn").disabled = !canOperate;
-      document.getElementById("todoComposer").style.display = canOperate ? "grid" : "none";
+      document.getElementById("todoComposer").style.display = canOperate ? "" : "none";
       document.getElementById("adminMenuItem").style.display = isAdmin ? "inline-flex" : "none";
       document.getElementById("alertRulesMenuItem").style.display = isAdmin ? "inline-flex" : "none";
       document.getElementById("accessHubMenuItem").style.display = isAdmin ? "inline-flex" : "none";
@@ -493,17 +588,17 @@
       const breadcrumbLabels = {
         "dashboard": "Dashboard",
         "terminal": "Terminal",
-        "docker": "Docker Manager",
+        "docker": "Docker",
         "admin": "Team",
-        "alert-rules": "Alert Rules",
-        "access-hub": "Access & Tunnels",
+        "alert-rules": "Alert rules",
+        "access-hub": "Access & tunnels",
         "ssh-keys": "SSH Keys",
         "cloudflared": "Cloudflared",
         "secrets": "Secrets Vault",
-        "file-manager": "File Manager",
-        "deploy": "Deploy Apps",
-        "uptime": "Uptime & Monitors",
-        "status-pages": "Status Pages",
+        "file-manager": "Files",
+        "deploy": "Deploy apps",
+        "uptime": "Uptime",
+        "status-pages": "Status pages",
       };
       const bc = document.getElementById("topbarBreadcrumb");
       if (bc) bc.textContent = breadcrumbLabels[page] || page.charAt(0).toUpperCase() + page.slice(1);
@@ -762,14 +857,16 @@
       const canOperate = hasRole("operator");
 
       if (!todos.length) {
-        list.innerHTML = `<li class="muted">No tasks yet. Add your first operational task above.</li>`;
-        meta.innerText = "0 total • 0 done • 0 pending";
+        list.innerHTML = `<li class="ov-empty">Nothing on the list. Add maintenance jobs here so they don't get forgotten.</li>`;
+        meta.innerText = "No tasks";
         return;
       }
 
       const doneCount = todos.filter(t => t.done).length;
       const pendingCount = todos.length - doneCount;
-      meta.innerText = `${todos.length} total • ${doneCount} done • ${pendingCount} pending`;
+      meta.innerText = pendingCount === 0
+        ? `All ${todos.length} done`
+        : `${pendingCount} open · ${doneCount} done`;
 
       list.innerHTML = todos.map((todo) => `
         <li class="todo-item ${todo.done ? "todo-done" : ""}">
@@ -870,6 +967,7 @@
       try {
         const res = await apiFetch("/docker");
         const containers = await res.json();
+        setDockerKpi(Array.isArray(containers) ? containers.length : 0);
 
         if (!containers.length) {
           body.innerHTML = `<tr><td colspan="3" class="muted">No running containers.</td></tr>`;
@@ -885,7 +983,22 @@
         `).join("");
       } catch {
         body.innerHTML = `<tr><td colspan="3" class="muted">Failed to load Docker status.</td></tr>`;
+        setDockerKpi(null);
       }
+    }
+
+    // Overview KPI for containers. `null` means Docker could not be reached.
+    function setDockerKpi(running) {
+      const value = document.getElementById("dockerStatValue");
+      const sub = document.getElementById("dockerStatRunning");
+      if (!value || !sub) return;
+      if (running === null) {
+        value.innerText = "--";
+        sub.innerText = "Docker is not reachable";
+        return;
+      }
+      value.innerText = String(running);
+      sub.innerText = running === 0 ? "No containers running" : running === 1 ? "Container running" : "Containers running";
     }
 
     document.addEventListener("fullscreenchange", () => {
