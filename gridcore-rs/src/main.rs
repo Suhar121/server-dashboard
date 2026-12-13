@@ -63,6 +63,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .nest("/api", routers::uptime::router())
         .nest("/deploy", routers::deploy::router())
         .merge(routers::metrics::router())
+        .merge(routers::storage::router())
+        .merge(routers::services::router())
         .merge(routers::admin::router())
         .merge(routers::terminal::router())
         // Static assets and single-page application routes

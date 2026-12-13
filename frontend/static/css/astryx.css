@@ -2961,6 +2961,344 @@ kbd {
 }
 
 /* ==========================================================================
+   Storage
+   Disks as groups: the disk row, then its partitions indented under it,
+   then logical volumes as their own groups. Usage bars reuse the Overview
+   meter and its warm/hot thresholds.
+   ========================================================================== */
+
+.st-panel + .st-panel { margin-top: 16px; }
+
+.st-head,
+.st-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.4fr) minmax(0, 1fr) 260px;
+  align-items: center;
+  gap: 16px;
+  padding: 0 16px;
+}
+
+.st-head {
+  height: 36px;
+  border-bottom: 1px solid var(--astryx-border);
+  font-size: 12px;
+  color: var(--astryx-text-tertiary);
+}
+
+.st-head-size { text-align: right; padding-right: 96px; }
+
+.st-group + .st-group { border-top: 1px solid var(--astryx-border); }
+.st-group { padding: 4px 0; }
+
+.st-row { min-height: 40px; font-size: 13px; }
+
+.st-id { display: flex; align-items: center; gap: 10px; min-width: 0; }
+
+.st-icon {
+  width: 16px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  color: var(--astryx-text-tertiary);
+}
+
+.st-name {
+  flex-shrink: 0;
+  font-family: var(--astryx-font-mono);
+  font-weight: 500;
+  color: var(--astryx-text-primary);
+}
+
+.st-row.is-child .st-id { padding-left: 26px; position: relative; }
+.st-row.is-child .st-icon { display: none; }
+.st-row.is-child .st-name { font-weight: 400; color: var(--astryx-text-secondary); }
+
+/* tree line from the disk down to each partition */
+.st-row.is-child .st-id::before {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: -20px;
+  bottom: 50%;
+  width: 10px;
+  border-left: 1px solid var(--astryx-border-strong);
+  border-bottom: 1px solid var(--astryx-border-strong);
+  border-bottom-left-radius: 4px;
+}
+
+.st-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--astryx-text-tertiary);
+}
+
+.st-tag {
+  flex-shrink: 0;
+  padding: 0 6px;
+  border: 1px solid var(--astryx-border);
+  border-radius: var(--astryx-radius-xs);
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--astryx-text-tertiary);
+}
+
+.st-cell {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--astryx-text-secondary);
+}
+
+.st-mono { font-family: var(--astryx-font-mono); font-size: 12px; }
+.st-none { color: var(--astryx-text-tertiary); }
+
+.st-size {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+}
+
+.st-size-text {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--astryx-text-primary);
+}
+
+.st-meter { width: 80px; flex-shrink: 0; }
+
+.st-empty {
+  list-style: none;
+  padding: 32px 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--astryx-text-tertiary);
+}
+
+/* Logs */
+.st-logs-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--astryx-border);
+}
+
+.st-logs-head h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--astryx-text-primary); }
+.st-logs-hint { font-size: 12px; color: var(--astryx-text-tertiary); }
+
+.st-log-list { list-style: none; margin: 0; padding: 4px 0 8px; }
+
+.st-log-day {
+  padding: 12px 16px 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--astryx-text-secondary);
+}
+
+.st-log {
+  display: grid;
+  grid-template-columns: 72px 104px minmax(0, 1fr);
+  gap: 12px;
+  padding: 5px 16px;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.st-log:hover { background: var(--astryx-bg-hover); }
+
+.st-log-time,
+.st-log-source {
+  font-family: var(--astryx-font-mono);
+  font-size: 12px;
+  color: var(--astryx-text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.st-log-msg {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--astryx-text-secondary);
+}
+
+.st-log.is-warning .st-log-msg { color: var(--astryx-color-warning); }
+.st-log.is-error .st-log-msg { color: var(--astryx-color-danger); }
+
+.st-logs-foot { padding: 8px 16px 12px; border-top: 1px solid var(--astryx-border); }
+
+@media (max-width: 1100px) {
+  .st-head, .st-row { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) 200px; }
+  .st-head > :nth-child(3), .st-row > :nth-child(3) { display: none; }
+  .st-head-size { padding-right: 96px; }
+}
+
+@media (max-width: 720px) {
+  .st-head, .st-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .st-head > :nth-child(2), .st-row > :nth-child(2) { display: none; }
+  .st-meter { display: none; }
+  .st-head-size { padding-right: 0; }
+  .st-log { grid-template-columns: 64px minmax(0, 1fr); }
+  .st-log-source { display: none; }
+}
+
+/* ==========================================================================
+   Services
+   systemd units. Status words carry the state (running in green, failed in
+   red); only "Enabled" gets a filled badge, everything else is plain text.
+   ========================================================================== */
+
+.sv-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--astryx-border);
+}
+
+.sv-tabs,
+.sv-scope {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--astryx-border);
+  border-radius: var(--astryx-radius-md);
+  background: var(--astryx-bg-canvas);
+}
+
+.sv-tabs button,
+.sv-scope button {
+  height: 28px;
+  padding: 0 12px;
+  border: none;
+  border-radius: var(--astryx-radius-sm);
+  background: transparent;
+  color: var(--astryx-text-secondary);
+  font-size: 13px;
+  cursor: pointer;
+  transition: background-color 0.12s ease-out, color 0.12s ease-out;
+}
+
+.sv-tabs button:hover,
+.sv-scope button:hover { color: var(--astryx-text-primary); }
+
+.sv-tabs button.active,
+.sv-scope button.active {
+  background: var(--astryx-bg-active);
+  color: var(--astryx-text-primary);
+}
+
+.sv-tabs button:focus-visible,
+.sv-scope button:focus-visible,
+.sv-select:focus-visible {
+  outline: 2px solid var(--astryx-border-focus);
+  outline-offset: -2px;
+}
+
+.sv-filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--astryx-border);
+}
+
+.sv-filters .fm-filter input { width: 280px; }
+
+.sv-select {
+  height: 32px;
+  padding: 0 28px 0 10px;
+  border: 1px solid var(--astryx-border);
+  border-radius: var(--astryx-radius-md);
+  background-color: var(--astryx-bg-canvas);
+  color: var(--astryx-text-primary);
+  font-size: 13px;
+}
+
+.sv-head,
+.sv-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 2fr) 120px 110px;
+  align-items: center;
+  gap: 16px;
+  padding: 0 16px;
+}
+
+.sv-head {
+  height: 36px;
+  border-bottom: 1px solid var(--astryx-border);
+  font-size: 12px;
+  color: var(--astryx-text-tertiary);
+}
+
+.sv-list { list-style: none; margin: 0; padding: 4px 0; }
+
+.sv-row { min-height: 40px; font-size: 13px; }
+.sv-row:hover { background: var(--astryx-bg-hover); }
+
+.sv-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--astryx-font-mono);
+  color: var(--astryx-text-primary);
+}
+
+.sv-desc {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--astryx-text-secondary);
+}
+
+.sv-status { font-size: 12.5px; color: var(--astryx-text-tertiary); white-space: nowrap; }
+.sv-status::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--astryx-text-tertiary);
+  opacity: 0.5;
+  vertical-align: 1px;
+}
+.sv-status.is-running { color: var(--astryx-text-primary); }
+.sv-status.is-running::before { background: var(--astryx-color-success); opacity: 1; }
+.sv-status.is-failed { color: var(--astryx-color-danger); }
+.sv-status.is-failed::before { background: var(--astryx-color-danger); opacity: 1; }
+
+.sv-badge {
+  display: inline-block;
+  padding: 0 8px;
+  border-radius: var(--astryx-radius-full);
+  background: color-mix(in srgb, var(--astryx-color-primary) 18%, transparent);
+  color: var(--astryx-color-primary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.sv-file { font-size: 12px; color: var(--astryx-text-tertiary); }
+.sv-file.is-masked { text-decoration: line-through; }
+
+@media (max-width: 900px) {
+  .sv-head, .sv-row { grid-template-columns: minmax(0, 1fr) 110px 96px; }
+  .sv-head > :nth-child(2), .sv-row > .sv-desc { display: none; }
+  .sv-filters .fm-filter, .sv-filters .fm-filter input { width: 100%; }
+}
+
+/* ==========================================================================
    Responsive Adaptations
    ========================================================================== */
 
