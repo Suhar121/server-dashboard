@@ -11,11 +11,12 @@ use axum::{
     Router,
 };
 use futures_util::{SinkExt, StreamExt};
+use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
 use serde::Deserialize;
 use serde_json::Value;
-use std::process::Stdio;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::process::Command;
+use std::io::{Read, Write};
+use std::sync::{Arc, Mutex};
+use tokio::sync::mpsc;
 
 #[derive(Deserialize)]
 pub struct TerminalQuery {
@@ -82,116 +83,218 @@ async fn handle_terminal_socket(socket: WebSocket, protocol_v2: bool) {
             .await;
     }
 
-    // Determine default shell
-    #[cfg(target_os = "windows")]
-    let (shell_cmd, shell_args) = ("powershell.exe", vec!["-NoLogo"]);
-    #[cfg(not(target_os = "windows"))]
-    let (shell_cmd, shell_args) = {
-        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".to_string());
-        (shell.leak() as &str, vec!["-i"])
-    };
-
-    let mut command = Command::new(shell_cmd);
-    command
-        .args(&shell_args)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
-
-    // Start the shell in a new session, detached from any controlling
-    // terminal. Without this, an interactive shell (`bash -i`) opens the
-    // terminal GridCore was started from (/dev/tty), makes itself the
-    // foreground job, and the kernel then stops GridCore with SIGTTIN or
-    // SIGTTOU the next time it touches that terminal, exactly like Ctrl+Z.
-    #[cfg(unix)]
-    unsafe {
-        command.pre_exec(|| {
-            if libc::setsid() == -1 {
-                return Err(std::io::Error::last_os_error());
-            }
-            Ok(())
-        });
-    }
-
-    let mut child = match command.spawn() {
-        Ok(c) => c,
+    let session = match PtySession::spawn() {
+        Ok(s) => s,
         Err(e) => {
             let _ = ws_sender
-                .send(Message::Text(format!("Failed to spawn shell: {}\r\n", e)))
+                .send(Message::Text(format!("\r\nFailed to start shell: {e}\r\n")))
                 .await;
             return;
         }
     };
+    let PtySession { master, mut child, writer, mut output } = session;
 
-    let mut stdin = child.stdin.take().expect("Failed to open child stdin");
-    let mut stdout = child.stdout.take().expect("Failed to open child stdout");
-    let mut stderr = child.stderr.take().expect("Failed to open child stderr");
-
-    // Task 1: read stdout and pipe to WebSocket
-    let mut ws_sender_stdout = ws_sender;
-    let stdout_task = tokio::spawn(async move {
-        let mut buf = [0u8; 4096];
-        loop {
-            match stdout.read(&mut buf).await {
-                Ok(0) => break,
-                Ok(n) => {
-                    let text = String::from_utf8_lossy(&buf[..n]).to_string();
-                    if ws_sender_stdout.send(Message::Text(text)).await.is_err() {
-                        break;
-                    }
-                }
-                Err(_) => break,
-            }
-        }
-        ws_sender_stdout
-    });
-
-    // Task 2: read stderr and pipe to WebSocket
-    // For simplicity, spawn reading stderr
-    tokio::spawn(async move {
-        let mut buf = [0u8; 4096];
-        while let Ok(n) = stderr.read(&mut buf).await {
-            if n == 0 {
+    // Shell output -> browser.
+    let output_task = tokio::spawn(async move {
+        let mut pending: Vec<u8> = Vec::new();
+        while let Some(chunk) = output.recv().await {
+            pending.extend_from_slice(&chunk);
+            let text = take_utf8(&mut pending);
+            if !text.is_empty() && ws_sender.send(Message::Text(text)).await.is_err() {
                 break;
             }
         }
+        let _ = ws_sender
+            .send(Message::Close(None))
+            .await;
     });
 
-    // Task 3: read WebSocket and pipe to stdin
+    // Browser -> shell.
     while let Some(Ok(msg)) = ws_receiver.next().await {
         match msg {
-            Message::Text(text) => {
-                let input_str = if let Ok(val) = serde_json::from_str::<Value>(&text) {
-                    if val.get("type").and_then(|v| v.as_str()) == Some("input") {
-                        val.get("data")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or_default()
-                            .to_string()
-                    } else {
-                        String::new()
+            Message::Text(text) => match serde_json::from_str::<Value>(&text) {
+                Ok(val) if val.get("type").and_then(Value::as_str) == Some("input") => {
+                    if let Some(data) = val.get("data").and_then(Value::as_str) {
+                        let _ = writer.send(data.as_bytes().to_vec());
                     }
-                } else {
-                    text
-                };
-
-                if !input_str.is_empty() {
-                    // The shell runs on pipes, not a PTY, so it needs "\n" to end a
-                    // line. Browsers send Enter as "\r", which would never submit.
-                    let input_str = input_str.replace("\r\n", "\n").replace('\r', "\n");
-                    let _ = stdin.write_all(input_str.as_bytes()).await;
-                    let _ = stdin.flush().await;
                 }
-            }
+                Ok(val) if val.get("type").and_then(Value::as_str) == Some("resize") => {
+                    let cols = val.get("cols").and_then(Value::as_u64).unwrap_or(80).clamp(2, 1000) as u16;
+                    let rows = val.get("rows").and_then(Value::as_u64).unwrap_or(24).clamp(2, 1000) as u16;
+                    if let Ok(m) = master.lock() {
+                        let _ = m.resize(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 });
+                    }
+                }
+                Ok(_) => {}
+                // Protocol v1 clients send raw keystrokes.
+                Err(_) => {
+                    let _ = writer.send(text.into_bytes());
+                }
+            },
             Message::Binary(bin) => {
-                let _ = stdin.write_all(&bin).await;
-                let _ = stdin.flush().await;
+                let _ = writer.send(bin);
             }
             Message::Close(_) => break,
             _ => {}
         }
+        if output_task.is_finished() {
+            break; // the shell exited
+        }
     }
 
-    let _ = child.kill().await;
-    let _ = stdout_task.await;
+    // Browser went away or the shell exited: end the shell and release the
+    // PTY. Waiting for the process blocks, so it runs off the async runtime.
+    output_task.abort();
+    drop(writer);
+    tokio::task::spawn_blocking(move || {
+        let _ = child.kill();
+        let _ = child.wait();
+        drop(master);
+    });
+}
+
+/// A shell running on a pseudo-terminal, so it behaves as in a real terminal:
+/// it prints its prompt, echoes keystrokes, handles Ctrl+C, colours and
+/// full-screen programs, and follows the browser's window size. On Unix the
+/// shell gets its own session with the PTY as its controlling terminal, so it
+/// never touches the terminal GridCore itself was started from.
+struct PtySession {
+    master: Arc<Mutex<Box<dyn MasterPty + Send>>>,
+    child: Box<dyn Child + Send + Sync>,
+    /// Bytes to type into the shell; written on a dedicated thread.
+    writer: std::sync::mpsc::Sender<Vec<u8>>,
+    /// Raw output from the shell.
+    output: mpsc::UnboundedReceiver<Vec<u8>>,
+}
+
+impl PtySession {
+    fn spawn() -> Result<Self, String> {
+        let pair = native_pty_system()
+            .openpty(PtySize { rows: 24, cols: 80, pixel_width: 0, pixel_height: 0 })
+            .map_err(|e| e.to_string())?;
+
+        let mut cmd = shell_command();
+        cmd.env("TERM", "xterm-256color");
+        cmd.env("COLORTERM", "truecolor");
+        if let Some(home) = home_dir() {
+            cmd.cwd(home);
+        }
+
+        let child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
+        drop(pair.slave);
+
+        let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
+        let mut pty_writer = pair.master.take_writer().map_err(|e| e.to_string())?;
+
+        let (out_tx, out_rx) = mpsc::unbounded_channel();
+        std::thread::spawn(move || {
+            let mut buf = [0u8; 8192];
+            loop {
+                match reader.read(&mut buf) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        if out_tx.send(buf[..n].to_vec()).is_err() {
+                            break;
+                        }
+                    }
+                }
+            }
+        });
+
+        let (in_tx, in_rx) = std::sync::mpsc::channel::<Vec<u8>>();
+        std::thread::spawn(move || {
+            for bytes in in_rx {
+                if pty_writer.write_all(&bytes).is_err() || pty_writer.flush().is_err() {
+                    break;
+                }
+            }
+        });
+
+        Ok(Self {
+            master: Arc::new(Mutex::new(pair.master)),
+            child,
+            writer: in_tx,
+            output: out_rx,
+        })
+    }
+}
+
+#[cfg(windows)]
+fn shell_command() -> CommandBuilder {
+    let mut cmd = CommandBuilder::new("powershell.exe");
+    cmd.arg("-NoLogo");
+    cmd
+}
+
+#[cfg(not(windows))]
+fn shell_command() -> CommandBuilder {
+    let shell = std::env::var("SHELL")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "/bin/bash".to_string());
+    let mut cmd = CommandBuilder::new(shell);
+    cmd.arg("-l"); // login shell: loads the user's profile, like an SSH session
+    cmd
+}
+
+fn home_dir() -> Option<String> {
+    std::env::var("HOME")
+        .or_else(|_| std::env::var("USERPROFILE"))
+        .ok()
+        .filter(|h| std::path::Path::new(h).is_dir())
+}
+
+/// Takes the longest valid UTF-8 prefix out of `buf`, leaving an incomplete
+/// multi-byte character (split across two reads) for the next call. Bytes
+/// that can never be valid are replaced.
+fn take_utf8(buf: &mut Vec<u8>) -> String {
+    let mut out = String::new();
+    loop {
+        match std::str::from_utf8(buf) {
+            Ok(s) => {
+                out.push_str(s);
+                buf.clear();
+                return out;
+            }
+            Err(e) => {
+                let valid = e.valid_up_to();
+                out.push_str(std::str::from_utf8(&buf[..valid]).unwrap_or_default());
+                match e.error_len() {
+                    // Bytes that can never be valid: replace and keep going.
+                    Some(bad) => {
+                        out.push('\u{fffd}');
+                        buf.drain(..valid + bad);
+                    }
+                    // A character split across two reads: wait for the rest.
+                    None => {
+                        buf.drain(..valid);
+                        return out;
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::take_utf8;
+
+    #[test]
+    fn keeps_split_characters_for_the_next_read() {
+        let euro = "€".as_bytes(); // 3 bytes
+        let mut buf = vec![b'a', euro[0], euro[1]];
+        assert_eq!(take_utf8(&mut buf), "a");
+        assert_eq!(buf, &euro[..2]);
+        buf.push(euro[2]);
+        assert_eq!(take_utf8(&mut buf), "€");
+        assert!(buf.is_empty());
+    }
+
+    #[test]
+    fn replaces_invalid_bytes() {
+        let mut buf = vec![b'a', 0xff, b'b'];
+        assert_eq!(take_utf8(&mut buf), "a\u{fffd}b");
+        assert!(buf.is_empty());
+    }
 }
