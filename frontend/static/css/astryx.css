@@ -3298,6 +3298,192 @@ kbd {
   .sv-filters .fm-filter, .sv-filters .fm-filter input { width: 100%; }
 }
 
+/* Unit rows open the detail view */
+.sv-row[data-unit] { cursor: pointer; }
+.sv-row[data-unit]:focus-visible { outline: none; background: var(--astryx-bg-active); box-shadow: inset 2px 0 0 var(--astryx-color-primary); }
+
+/* ==========================================================================
+   Unit detail
+   Facts on the left as a definition list, actions behind one menu, and the
+   journal in a terminal-coloured pane that follows new lines live.
+   ========================================================================== */
+
+.ud-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -4px 0 16px;
+  font-size: 13px;
+  color: var(--astryx-text-tertiary);
+}
+
+.ud-crumb {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--astryx-color-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ud-crumb:hover { text-decoration: underline; }
+.ud-crumb-current { font-family: var(--astryx-font-mono); color: var(--astryx-text-primary); }
+
+.ud-panel { padding: 20px 24px 8px; }
+
+.ud-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ud-head h3 { margin: 0; font-size: 20px; font-weight: 600; color: var(--astryx-text-primary); }
+
+.ud-switch {
+  position: relative;
+  width: 40px;
+  height: 22px;
+  flex-shrink: 0;
+  padding: 0;
+  border: 1px solid var(--astryx-border-strong);
+  border-radius: 11px;
+  background: var(--astryx-bg-input);
+  cursor: pointer;
+  transition: background-color 0.16s ease-out, border-color 0.16s ease-out;
+}
+
+.ud-switch-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--astryx-text-secondary);
+  transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.16s ease-out;
+}
+
+.ud-switch[aria-checked="true"] { background: var(--astryx-color-primary); border-color: var(--astryx-color-primary); }
+.ud-switch[aria-checked="true"] .ud-switch-knob { transform: translateX(18px); background: #fff; }
+.ud-switch:disabled { opacity: 0.45; cursor: default; }
+.ud-switch:focus-visible { outline: 2px solid var(--astryx-border-focus); outline-offset: 2px; }
+
+.ud-switch-label { font-size: 12px; color: var(--astryx-text-tertiary); }
+
+.ud-menu { margin-left: auto; }
+.ud-menu > summary { width: 32px; padding: 0; justify-content: center; }
+.ud-menu .fm-menu-list button.is-danger { color: var(--astryx-color-danger); }
+.ud-menu-sep { height: 1px; margin: 4px 0; background: var(--astryx-border); }
+
+.ud-msg:empty { display: none; }
+.ud-msg {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: var(--astryx-radius-md);
+  background: var(--astryx-bg-subtle);
+  font-size: 13px;
+  color: var(--astryx-text-secondary);
+}
+.ud-msg.is-error { color: var(--astryx-color-danger); background: color-mix(in srgb, var(--astryx-color-danger) 10%, transparent); }
+
+.ud-info {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 10px 16px;
+  margin: 20px 0 12px;
+  font-size: 13px;
+}
+
+.ud-info dt { color: var(--astryx-text-tertiary); }
+.ud-info dd { margin: 0; min-width: 0; color: var(--astryx-text-primary); overflow-wrap: anywhere; }
+.ud-info code { font-family: var(--astryx-font-mono); font-size: 12px; color: var(--astryx-text-secondary); }
+.ud-muted { color: var(--astryx-text-tertiary); }
+
+.ud-rel { margin: 4px 0 12px; }
+.ud-rel > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  list-style: none;
+  font-size: 13px;
+  color: var(--astryx-color-primary);
+  cursor: pointer;
+}
+.ud-rel > summary::-webkit-details-marker { display: none; }
+.ud-rel > summary::before { content: "›"; display: inline-block; transition: transform 0.16s ease-out; }
+.ud-rel[open] > summary::before { transform: rotate(90deg); }
+.ud-rel .ud-info { margin-top: 12px; }
+
+.ud-link {
+  padding: 0;
+  border: none;
+  background: none;
+  font-family: var(--astryx-font-mono);
+  font-size: 12px;
+  color: var(--astryx-color-primary);
+  cursor: pointer;
+}
+.ud-link:hover { text-decoration: underline; }
+
+/* Logs: always dark, like the terminal */
+.ud-logs {
+  margin-top: 16px;
+  border: 1px solid var(--astryx-border);
+  border-radius: var(--astryx-radius-lg);
+  overflow: hidden;
+  background: var(--astryx-bg-surface);
+}
+
+.ud-logs-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px 10px 16px;
+  border-bottom: 1px solid var(--astryx-border);
+}
+
+.ud-logs-bar h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--astryx-text-primary); }
+.ud-logs-count { font-family: var(--astryx-font-mono); font-size: 12px; color: var(--astryx-text-tertiary); }
+.ud-logs-tools { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+
+.ud-live { gap: 8px; }
+.ud-live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--astryx-text-tertiary); }
+.ud-live[aria-pressed="true"] { color: var(--astryx-text-primary); }
+.ud-live[aria-pressed="true"] .ud-live-dot { background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.18); }
+
+.ud-term {
+  height: min(60vh, 560px);
+  overflow: auto;
+  padding: 10px 0;
+  background: #0b0f14;
+  color: #c9d1d9;
+  font-family: var(--astryx-font-mono);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.ud-term:focus-visible { outline: 2px solid var(--astryx-border-focus); outline-offset: -2px; }
+
+.ud-line {
+  display: grid;
+  grid-template-columns: 150px 180px minmax(0, 1fr);
+  gap: 12px;
+  padding: 0 16px;
+}
+
+.ud-line:hover { background: rgba(255, 255, 255, 0.04); }
+.ud-ts { color: #6e7681; white-space: nowrap; }
+.ud-src { color: #79c0ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ud-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ud-line.is-warning .ud-text { color: #e3b341; }
+.ud-line.is-error .ud-text { color: #ff7b72; }
+.ud-line.is-debug .ud-text { color: #8b949e; }
+.ud-term.hide-info .ud-line:not(.is-warning):not(.is-error) { display: none; }
+.ud-term.hide-warn .ud-line.is-warning { display: none; }
+.ud-term-empty { padding: 24px 16px; color: #6e7681; }
+
+@media (max-width: 900px) {
+  .ud-line { grid-template-columns: 120px minmax(0, 1fr); }
+  .ud-src { display: none; }
+  .ud-info { grid-template-columns: 90px minmax(0, 1fr); }
+}
+
 /* ==========================================================================
    Responsive Adaptations
    ========================================================================== */
