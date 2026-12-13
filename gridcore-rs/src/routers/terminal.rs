@@ -91,13 +91,30 @@ async fn handle_terminal_socket(socket: WebSocket, protocol_v2: bool) {
         (shell.leak() as &str, vec!["-i"])
     };
 
-    let mut child = match Command::new(shell_cmd)
+    let mut command = Command::new(shell_cmd);
+    command
         .args(&shell_args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .spawn()
-    {
+        .kill_on_drop(true);
+
+    // Start the shell in a new session, detached from any controlling
+    // terminal. Without this, an interactive shell (`bash -i`) opens the
+    // terminal GridCore was started from (/dev/tty), makes itself the
+    // foreground job, and the kernel then stops GridCore with SIGTTIN or
+    // SIGTTOU the next time it touches that terminal, exactly like Ctrl+Z.
+    #[cfg(unix)]
+    unsafe {
+        command.pre_exec(|| {
+            if libc::setsid() == -1 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+
+    let mut child = match command.spawn() {
         Ok(c) => c,
         Err(e) => {
             let _ = ws_sender
