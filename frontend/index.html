@@ -12,7 +12,7 @@
   <script src="https://cdn.jsdelivr.net/npm/xterm/lib/xterm.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit/lib/xterm-addon-fit.min.js"></script>
   <link rel="stylesheet" href="./static/css/style.css?v=3" />
-  <link rel="stylesheet" href="./static/css/astryx.css?v=5" />
+  <link rel="stylesheet" href="./static/css/astryx.css?v=6" />
   <script src="https://unpkg.com/lucide@latest"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
 </head>
@@ -1324,6 +1324,7 @@
       </div>
     </header>
 
+    <div id="unitsListView">
     <div class="fm-panel">
       <div class="sv-bar">
         <div class="sv-tabs" id="unitsTabs" role="tablist" aria-label="Unit type">
@@ -1365,6 +1366,54 @@
       </div>
       <ul class="sv-list" id="unitsList"><li class="st-empty">Loading</li></ul>
       <div class="fm-status" id="unitsStatus"></div>
+    </div>
+    </div>
+
+    <div id="unitDetailView" class="ud" style="display:none;">
+      <nav class="ud-crumbs" aria-label="Breadcrumb">
+        <button class="ud-crumb" onclick="closeUnitDetail()">Services</button>
+        <span aria-hidden="true">/</span>
+        <span class="ud-crumb-current" id="udCrumb"></span>
+      </nav>
+
+      <div class="fm-panel ud-panel">
+        <div class="ud-head">
+          <h3 id="udTitle"></h3>
+          <button class="ud-switch" id="udEnable" role="switch" aria-checked="false" aria-label="Start at boot" onclick="toggleUnitEnabled()">
+            <span class="ud-switch-knob"></span>
+          </button>
+          <span class="ud-switch-label" id="udEnableLabel"></span>
+          <details class="fm-menu ud-menu" id="udMenu">
+            <summary class="ov-btn-quiet" aria-label="Unit actions">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
+            </summary>
+            <div class="fm-menu-list" role="menu" id="udMenuList"></div>
+          </details>
+        </div>
+        <div class="ud-msg" id="udMsg" role="status" aria-live="polite"></div>
+        <dl class="ud-info" id="udInfo"></dl>
+        <details class="ud-rel">
+          <summary>Show relationships</summary>
+          <dl class="ud-info" id="udRelations"></dl>
+        </details>
+      </div>
+
+      <div class="ud-logs" id="udLogsPanel">
+        <div class="ud-logs-bar">
+          <h3>Service logs</h3>
+          <span class="ud-logs-count" id="udLogsCount"></span>
+          <div class="ud-logs-tools">
+            <select class="sv-select" id="udLogsLevel" aria-label="Minimum priority">
+              <option value="7">All messages</option>
+              <option value="4">Warnings and errors</option>
+              <option value="3">Errors only</option>
+            </select>
+            <button class="ov-btn-quiet" id="udLogsMore" onclick="loadOlderUnitLogs()">Load older</button>
+            <button class="ov-btn-quiet ud-live" id="udLive" aria-pressed="true" onclick="toggleUnitLive()"><span class="ud-live-dot"></span>Live</button>
+          </div>
+        </div>
+        <div class="ud-term" id="udLogs" tabindex="0" aria-label="Service log output"></div>
+      </div>
     </div>
   </section>
 
@@ -1913,7 +1962,7 @@
   <script src="./static/js/deploy.js?v=3"></script>
   <script src="./static/js/ai.js?v=3"></script>
   <script src="./static/js/storage.js?v=1"></script>
-  <script src="./static/js/units.js?v=1"></script>
+  <script src="./static/js/units.js?v=2"></script>
   <script src="./static/js/app.js?v=5"></script>
 
   <!-- ADD / EDIT MONITOR MODAL -->
