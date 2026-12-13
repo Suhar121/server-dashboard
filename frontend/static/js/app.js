@@ -461,6 +461,8 @@
       document.getElementById("accessHubMenuItem").style.display = isAdmin ? "inline-flex" : "none";
       document.getElementById("dockerMenuItem").style.display = isAdmin ? "inline-flex" : "none";
       document.getElementById("fileManagerMenuItem").style.display = isAdmin ? "inline-flex" : "none";
+      document.getElementById("storageMenuItem").style.display = "inline-flex";
+      document.getElementById("servicesMenuItem").style.display = "inline-flex";
       document.getElementById("deployMenuItem").style.display = canOperate ? "inline-flex" : "none";
       document.getElementById("terminalMenuItem").style.display = canOperate ? "inline-flex" : "none";
       const uptimeMenu = document.getElementById("uptimeMenuItem");
@@ -468,10 +470,10 @@
       const spMenu = document.getElementById("statusPagesMenuItem");
       if (spMenu) spMenu.style.display = "inline-flex";
       // Sync mobile drawer menu items
-      ["mobileTerminalMenuItem","mobileDockerMenuItem","mobileAdminMenuItem","mobileAlertRulesMenuItem","mobileAccessHubMenuItem","mobileFileManagerMenuItem","mobileDeployMenuItem","mobileUptimeMenuItem","mobileStatusPagesMenuItem"].forEach(id => {
+      ["mobileTerminalMenuItem","mobileDockerMenuItem","mobileAdminMenuItem","mobileAlertRulesMenuItem","mobileAccessHubMenuItem","mobileFileManagerMenuItem","mobileStorageMenuItem","mobileServicesMenuItem","mobileDeployMenuItem","mobileUptimeMenuItem","mobileStatusPagesMenuItem"].forEach(id => {
         const el = document.getElementById(id);
         if (!el) return;
-        if (id === "mobileUptimeMenuItem" || id === "mobileStatusPagesMenuItem") {
+        if (id === "mobileUptimeMenuItem" || id === "mobileStatusPagesMenuItem" || id === "mobileStorageMenuItem" || id === "mobileServicesMenuItem") {
           el.style.display = "flex";
         } else if (id === "mobileTerminalMenuItem" || id === "mobileDeployMenuItem") {
           el.style.display = canOperate ? "flex" : "none";
@@ -511,6 +513,8 @@
         "docker": "dockerMenuItem",
         "secrets": "fileManagerMenuItem",
         "file-manager": "fileManagerMenuItem",
+        "storage": "storageMenuItem",
+        "services": "servicesMenuItem",
         "deploy": "deployMenuItem",
         "uptime": "uptimeMenuItem",
         "status-pages": "statusPagesMenuItem",
@@ -542,6 +546,8 @@
       document.getElementById("sshKeysPage").style.display = showSshKeys ? "block" : "none";
       document.getElementById("cloudflaredPage").style.display = showCloudflared ? "block" : "none";
       document.getElementById("fileManagerPage").style.display = showFileManager ? "block" : "none";
+      document.getElementById("storagePage").style.display = currentPage === "storage" ? "block" : "none";
+      document.getElementById("servicesPage").style.display = currentPage === "services" ? "block" : "none";
       document.getElementById("dockerPage").style.display = showDocker ? "block" : "none";
       document.getElementById("secretsPage").style.display = showSecrets ? "block" : "none";
       document.getElementById("deployPage").style.display = showDeploy ? "block" : "none";
@@ -596,6 +602,8 @@
         "cloudflared": "Cloudflared",
         "secrets": "Secrets Vault",
         "file-manager": "Files",
+        "storage": "Storage",
+        "services": "Services",
         "deploy": "Deploy apps",
         "uptime": "Uptime",
         "status-pages": "Status pages",
@@ -620,6 +628,10 @@
         loadCloudflaredRoutes();
       } else if (page === "file-manager") {
         browseFiles(currentPath);
+      } else if (page === "storage") {
+        loadStoragePage();
+      } else if (page === "services") {
+        loadServicesPage();
       } else if (page === "terminal") {
         ensureTerminalReady();
       } else if (page === "deploy") {

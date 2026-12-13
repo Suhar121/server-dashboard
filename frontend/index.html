@@ -12,7 +12,7 @@
   <script src="https://cdn.jsdelivr.net/npm/xterm/lib/xterm.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit/lib/xterm-addon-fit.min.js"></script>
   <link rel="stylesheet" href="./static/css/style.css?v=3" />
-  <link rel="stylesheet" href="./static/css/astryx.css?v=3" />
+  <link rel="stylesheet" href="./static/css/astryx.css?v=5" />
   <script src="https://unpkg.com/lucide@latest"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
 </head>
@@ -73,6 +73,14 @@
         <button id="fileManagerMenuItem" class="top-nav-item sb-item" style="display:none;" onclick="goToPage('file-manager')" title="Files" data-label="files">
           <svg class="sb-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
           <span>Files</span>
+        </button>
+        <button id="storageMenuItem" class="top-nav-item sb-item" style="display:none;" onclick="goToPage('storage')" title="Storage" data-label="storage disks">
+          <svg class="sb-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 16h.01"/><path d="M10 16h8"/></svg>
+          <span>Storage</span>
+        </button>
+        <button id="servicesMenuItem" class="top-nav-item sb-item" style="display:none;" onclick="goToPage('services')" title="Services" data-label="services systemd units">
+          <svg class="sb-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+          <span>Services</span>
         </button>
         <button id="deployMenuItem" class="top-nav-item sb-item" style="display:none;" onclick="goToPage('deploy')" title="Deploy apps" data-label="deploy apps">
           <svg class="sb-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 21h14"/></svg>
@@ -1259,6 +1267,107 @@
 
 
   <!-- UPTIME & MONITORS PAGE -->
+  <section class="admin-page st" id="storagePage" style="display:none;">
+    <header class="tm-header">
+      <div>
+        <h2 class="section-title">Storage</h2>
+        <p class="ov-subtitle" id="storageSummary">Disks, partitions and filesystems on this server</p>
+      </div>
+      <div class="tm-header-actions">
+        <button class="ov-btn-quiet" onclick="loadStoragePage()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+          Refresh
+        </button>
+      </div>
+    </header>
+
+    <div class="fm-panel st-panel">
+      <div class="st-head" role="row">
+        <span role="columnheader">ID</span>
+        <span role="columnheader">Type</span>
+        <span role="columnheader">Location</span>
+        <span role="columnheader" class="st-head-size">Size</span>
+      </div>
+      <div id="storageList" role="table" aria-label="Storage devices">
+        <div class="st-empty">Loading</div>
+      </div>
+      <div class="fm-status" id="storageSourceNote" style="display:none;">
+        Showing mounted volumes only. Disk and partition details need <code>lsblk</code> (Linux).
+      </div>
+    </div>
+
+    <div class="fm-panel st-panel" id="storageLogsPanel">
+      <div class="st-logs-head">
+        <h3>Storage logs</h3>
+        <span class="st-logs-hint">Kernel disk and filesystem messages, udisks and SMART</span>
+      </div>
+      <ul class="st-log-list" id="storageLogList">
+        <li class="st-empty">Loading</li>
+      </ul>
+      <div class="st-logs-foot" id="storageLogMore" style="display:none;">
+        <button class="ov-btn-quiet" onclick="showMoreStorageLogs()">Show more</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="admin-page sv" id="servicesPage" style="display:none;">
+    <header class="tm-header">
+      <div>
+        <h2 class="section-title">Services</h2>
+        <p class="ov-subtitle">systemd units on this server</p>
+      </div>
+      <div class="tm-header-actions">
+        <button class="ov-btn-quiet" onclick="loadServicesPage()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+          Refresh
+        </button>
+      </div>
+    </header>
+
+    <div class="fm-panel">
+      <div class="sv-bar">
+        <div class="sv-tabs" id="unitsTabs" role="tablist" aria-label="Unit type">
+          <button role="tab" class="active" aria-selected="true" data-type="service" onclick="setUnitsTab('service')">Services</button>
+          <button role="tab" aria-selected="false" data-type="target" onclick="setUnitsTab('target')">Targets</button>
+          <button role="tab" aria-selected="false" data-type="socket" onclick="setUnitsTab('socket')">Sockets</button>
+          <button role="tab" aria-selected="false" data-type="timer" onclick="setUnitsTab('timer')">Timers</button>
+          <button role="tab" aria-selected="false" data-type="path" onclick="setUnitsTab('path')">Paths</button>
+        </div>
+        <div class="fm-seg sv-scope" id="unitsScope" role="group" aria-label="Manager">
+          <button class="active" aria-pressed="true" data-scope="system" onclick="setUnitsScope('system')">System</button>
+          <button aria-pressed="false" data-scope="user" onclick="setUnitsScope('user')">User</button>
+        </div>
+      </div>
+
+      <div class="sv-filters">
+        <label class="fm-filter">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="text" id="unitsFilter" placeholder="Filter by name or description" aria-label="Filter by name or description" autocomplete="off" />
+        </label>
+        <select id="unitsActiveFilter" class="sv-select" aria-label="Active state">
+          <option value="all">Any active state</option>
+          <option value="active">Active</option>
+          <option value="inactive">Not running</option>
+          <option value="failed">Failed</option>
+        </select>
+        <select id="unitsFileFilter" class="sv-select" aria-label="File state">
+          <option value="all">Any file state</option>
+          <option value="enabled">Enabled</option>
+          <option value="disabled">Disabled</option>
+          <option value="static">Static</option>
+          <option value="masked">Masked</option>
+          <option value="other">Other</option>
+        </select>
+      </div>
+
+      <div class="sv-head" role="row">
+        <span>Unit</span><span>Description</span><span>Status</span><span>File state</span>
+      </div>
+      <ul class="sv-list" id="unitsList"><li class="st-empty">Loading</li></ul>
+      <div class="fm-status" id="unitsStatus"></div>
+    </div>
+  </section>
+
   <section class="admin-page" id="uptimePage" style="display:none;" style="display:none;">
     <!-- Enterprise Page Header -->
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; flex-wrap:wrap; gap:12px;">
@@ -1514,6 +1623,14 @@
       <button id="mobileFileManagerMenuItem" class="top-nav-item" style="display:none;" onclick="goToPage('file-manager'); closeMobileDrawer()">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
         <span>File Manager</span>
+      </button>
+      <button id="mobileStorageMenuItem" class="top-nav-item" style="display:none;" onclick="goToPage('storage'); closeMobileDrawer()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 16h.01"/><path d="M10 16h8"/></svg>
+        <span>Storage</span>
+      </button>
+      <button id="mobileServicesMenuItem" class="top-nav-item" style="display:none;" onclick="goToPage('services'); closeMobileDrawer()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+        <span>Services</span>
       </button>
       <button id="mobileDeployMenuItem" class="top-nav-item" style="display:none;" onclick="goToPage('deploy'); closeMobileDrawer()">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg>
@@ -1795,7 +1912,9 @@
   <script src="./static/js/admin.js?v=3"></script>
   <script src="./static/js/deploy.js?v=3"></script>
   <script src="./static/js/ai.js?v=3"></script>
-  <script src="./static/js/app.js?v=3"></script>
+  <script src="./static/js/storage.js?v=1"></script>
+  <script src="./static/js/units.js?v=1"></script>
+  <script src="./static/js/app.js?v=5"></script>
 
   <!-- ADD / EDIT MONITOR MODAL -->
   <div class="modal" id="uptimeMonitorModal" style="display:none; position:fixed; inset:0; z-index:10000; align-items:center; justify-content:center; background:rgba(0,0,0,0.7); backdrop-filter:blur(4px);">
