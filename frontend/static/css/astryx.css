@@ -3485,6 +3485,128 @@ kbd {
 }
 
 /* ==========================================================================
+   Pinned apps
+   Same rows on the Overview and the Services page. The automation editor sits
+   below the list so refreshing the rows never touches what is being typed.
+   ========================================================================== */
+
+.pa-card { margin-bottom: 20px; }
+.pa-panel { margin-bottom: 16px; }
+.pa-panel-head { padding: 12px 16px; border-bottom: 1px solid var(--astryx-border); }
+.pa-panel-head h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--astryx-text-primary); }
+.pa-panel > .ud-msg { margin: 12px 16px 0; }
+.pa-card > .ud-msg { margin: 0 0 8px; }
+
+.pa-list { list-style: none; margin: 0; padding: 4px 0; }
+
+.pa-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) 112px minmax(0, 1.4fr) auto;
+  align-items: center;
+  gap: 16px;
+  min-height: 52px;
+  padding: 8px 16px;
+  font-size: 13px;
+}
+.pa-card .pa-row { padding: 8px 0; }
+.pa-row + .pa-row { border-top: 1px solid var(--astryx-border); }
+
+.pa-main { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+.pa-name {
+  max-width: 60%;
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--astryx-font-mono);
+  font-size: 13px;
+  color: var(--astryx-text-primary);
+  cursor: pointer;
+}
+.pa-name:hover { text-decoration: underline; }
+.pa-name:focus-visible,
+.pa-pin:focus-visible { outline: 2px solid var(--astryx-border-focus); outline-offset: 2px; border-radius: var(--astryx-radius-sm); }
+.pa-scope { flex-shrink: 0; font-size: 12px; color: var(--astryx-text-tertiary); }
+
+.pa-desc,
+.pa-event,
+.pa-auto > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pa-desc { color: var(--astryx-text-secondary); }
+.pa-auto { display: flex; flex-direction: column; gap: 4px; min-width: 0; color: var(--astryx-text-secondary); font-variant-numeric: tabular-nums; }
+.pa-none,
+.pa-event { font-size: 12px; color: var(--astryx-text-tertiary); }
+.pa-auto > .pa-event.is-error { color: var(--astryx-color-danger); }
+
+.pa-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.pa-actions .ov-btn-quiet:disabled,
+.pa-editor .ov-btn-quiet:disabled { opacity: 0.45; cursor: default; }
+.pa-actions [data-pin-act="start"],
+.pa-actions [data-pin-act="stop"] { min-width: 56px; justify-content: center; }
+
+.pa-pin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--astryx-text-tertiary);
+  cursor: pointer;
+  transition: color 0.12s ease-out;
+}
+.pa-pin:hover { color: var(--astryx-text-primary); }
+.pa-pin.is-on { color: var(--astryx-color-primary); }
+.pa-pin.is-on svg,
+.ud-pin[aria-pressed="true"] svg { fill: currentColor; }
+.ud-pin[aria-pressed="true"] svg { color: var(--astryx-color-primary); }
+.sv-name .pa-pin { margin: 0 8px 0 -4px; vertical-align: middle; }
+.ud-pin { margin-left: auto; }
+.ud-pin + .ud-menu { margin-left: 0; }
+
+.pa-editor { padding: 16px; border-top: 1px solid var(--astryx-border); background: var(--astryx-bg-subtle); border-radius: 0 0 var(--astryx-radius-lg) var(--astryx-radius-lg); }
+.pa-editor h4 { margin: 0 0 12px; font-size: 13px; font-weight: 600; color: var(--astryx-text-primary); }
+.pa-fields { display: flex; flex-wrap: wrap; gap: 16px 24px; }
+.pa-field { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; border: none; font-size: 12px; color: var(--astryx-text-secondary); }
+.pa-field legend { padding: 0; margin-bottom: 8px; }
+.pa-time { width: 128px; padding: 0 10px; }
+.pa-days { display: flex; gap: 4px; flex-wrap: wrap; }
+.pa-day { position: relative; cursor: pointer; }
+.pa-day input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.pa-day span {
+  display: block;
+  padding: 0 10px;
+  border: 1px solid var(--astryx-border);
+  border-radius: var(--astryx-radius-md);
+  background: var(--astryx-bg-canvas);
+  color: var(--astryx-text-tertiary);
+  line-height: 30px;
+}
+.pa-day input:checked + span { border-color: var(--astryx-color-primary); color: var(--astryx-text-primary); background: color-mix(in srgb, var(--astryx-color-primary) 18%, transparent); }
+.pa-day input:focus-visible + span { outline: 2px solid var(--astryx-border-focus); outline-offset: 2px; }
+.pa-hint { margin: 12px 0 16px; font-size: 12px; color: var(--astryx-text-tertiary); }
+.pa-check { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; color: var(--astryx-text-primary); cursor: pointer; }
+.pa-check input { margin: 2px 0 0; accent-color: var(--astryx-color-primary); }
+.pa-check small { display: block; margin-top: 4px; font-size: 12px; color: var(--astryx-text-tertiary); }
+.pa-editor-actions { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
+.pa-editor-msg { font-size: 13px; color: var(--astryx-color-danger); }
+
+@media (max-width: 900px) {
+  .pa-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; }
+  .pa-actions { grid-column: 1 / -1; justify-content: flex-start; }
+  .pa-auto { grid-column: 1 / -1; }
+}
+
+/* ==========================================================================
    Responsive Adaptations
    ========================================================================== */
 

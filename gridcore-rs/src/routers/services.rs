@@ -7,6 +7,7 @@
 
 use crate::error::AppError;
 use crate::middleware::auth::AuthUser;
+use crate::services::app_automation;
 use crate::state::AppState;
 use axum::{
     extract::{Query, State},
@@ -166,7 +167,7 @@ struct UnitQuery {
 /// Unit names are passed to systemctl/journalctl as arguments. Only allow the
 /// characters systemd itself allows, and never a leading `-`, so a name can't
 /// be read as an option.
-fn valid_unit_name(name: &str) -> bool {
+pub fn valid_unit_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 256
         && !name.starts_with('-')
@@ -293,22 +294,23 @@ async fn unit_action(
         return Ok(resp);
     }
 
-    // --no-ask-password: fail fast with a message instead of hanging on a
-    // polkit prompt nobody can answer when GridCore isn't running as root.
-    let mut args = vec!["--no-ask-password", verb, body.name.as_str()];
-    if is_user_scope(&body.scope) {
-        args.insert(0, "--user");
+    let user = is_user_scope(&body.scope);
+    let scope = if user { "user" } else { "system" };
+    // Tell the pinned-app automation this was on purpose, so a stop isn't
+    // treated as a crash.
+    let stopping = matches!(verb, "stop" | "mask");
+    let previous = if stopping {
+        app_automation::hold(&state.db, &body.name, scope).await
+    } else {
+        0
+    };
+    let result = app_automation::run_systemctl(verb, &body.name, user).await;
+    if stopping && result.is_err() {
+        app_automation::set_held(&state.db, &body.name, scope, previous).await;
     }
-    let output = tokio::time::timeout(
-        std::time::Duration::from_secs(90),
-        Command::new("systemctl").args(&args).output(),
-    )
-    .await
-    .map_err(|_| AppError::Internal(format!("systemctl {verb} timed out after 90 seconds")))?
-    .map_err(|e| AppError::Internal(format!("Could not run systemctl: {e}")))?;
-
-    let ok = output.status.success();
-    let message = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    if matches!(verb, "start" | "restart") {
+        app_automation::release(&state.db, &body.name, scope).await;
+    }
 
     let _ = sqlx::query(
         "INSERT INTO audit_logs (timestamp, username, role, action, details, status) VALUES (?, ?, ?, ?, ?, ?)",
@@ -317,23 +319,12 @@ async fn unit_action(
     .bind(&auth.username)
     .bind(&auth.role)
     .bind("service_action")
-    .bind(format!("systemctl {} {}{}", verb, body.name, if is_user_scope(&body.scope) { " (user)" } else { "" }))
-    .bind(if ok { "success" } else { "failed" })
+    .bind(format!("systemctl {} {}{}", verb, body.name, if user { " (user)" } else { "" }))
+    .bind(if result.is_ok() { "success" } else { "failed" })
     .execute(&state.db)
     .await;
 
-    if !ok {
-        let reason = if message.contains("Interactive authentication required")
-            || message.contains("Access denied")
-        {
-            format!("Permission denied: GridCore needs to run as root (or have a polkit rule) to {verb} system units")
-        } else if message.is_empty() {
-            format!("systemctl {verb} failed")
-        } else {
-            message
-        };
-        return Err(AppError::BadRequest(reason));
-    }
+    let message = result.map_err(AppError::BadRequest)?;
     Ok(Json(json!({ "ok": true, "message": message })))
 }
 

@@ -1026,7 +1026,7 @@
 
     async function refreshAll() {
       await loadBattery();
-      await Promise.all([loadPinnedPorts(), loadTodos(), loadSystem(), loadPorts(), loadDocker()]);
+      await Promise.all([loadPinnedPorts(), loadTodos(), loadSystem(), loadPorts(), loadDocker(), refreshPins()]);
     }
 
     document.getElementById("todoInput").addEventListener("keydown", (e) => {

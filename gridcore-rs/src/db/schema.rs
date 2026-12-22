@@ -26,6 +26,21 @@ pub async fn create_tables(pool: &Pool<Sqlite>) -> Result<(), sqlx::Error> {
             command TEXT NOT NULL
         );
 
+        CREATE TABLE IF NOT EXISTS pinned_units (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            unit TEXT NOT NULL,
+            scope TEXT NOT NULL DEFAULT 'system',
+            auto_restart INTEGER NOT NULL DEFAULT 0,
+            start_time TEXT,
+            stop_time TEXT,
+            days INTEGER NOT NULL DEFAULT 127,
+            held_at INTEGER NOT NULL DEFAULT 0,
+            gave_up INTEGER NOT NULL DEFAULT 0,
+            last_event TEXT,
+            last_event_at INTEGER,
+            UNIQUE(unit, scope)
+        );
+
         CREATE TABLE IF NOT EXISTS pinned_ports (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             port INTEGER UNIQUE NOT NULL,
