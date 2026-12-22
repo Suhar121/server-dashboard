@@ -5,6 +5,7 @@ pub mod deploy;
 pub mod docker;
 pub mod files;
 pub mod metrics;
+pub mod pins;
 pub mod services;
 pub mod storage;
 pub mod terminal;

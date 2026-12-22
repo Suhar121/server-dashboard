@@ -47,6 +47,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Start background uptime monitor engine
     services::uptime_engine::start_uptime_engine(pool.clone(), cfg.clone());
 
+    // Scheduled start/stop and crash restarts for pinned apps
+    services::app_automation::start_automation(pool.clone());
+
     let state = AppState::new(cfg.clone(), pool);
 
     let cors = CorsLayer::new()
@@ -65,6 +68,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .merge(routers::metrics::router())
         .merge(routers::storage::router())
         .merge(routers::services::router())
+        .merge(routers::pins::router())
         .merge(routers::admin::router())
         .merge(routers::terminal::router())
         // Static assets and single-page application routes

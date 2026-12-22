@@ -12,7 +12,7 @@
   <script src="https://cdn.jsdelivr.net/npm/xterm/lib/xterm.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit/lib/xterm-addon-fit.min.js"></script>
   <link rel="stylesheet" href="./static/css/style.css?v=3" />
-  <link rel="stylesheet" href="./static/css/astryx.css?v=6" />
+  <link rel="stylesheet" href="./static/css/astryx.css?v=7" />
   <script src="https://unpkg.com/lucide@latest"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
 </head>
@@ -246,6 +246,22 @@
         <div class="ov-meter" role="meter" aria-label="Battery level" aria-valuemin="0" aria-valuemax="100" id="batteryMeter"><div class="ov-meter-fill"></div></div>
         <div class="ov-kpi-sub" id="batteryMode">Checking power state…</div>
       </div>
+    </section>
+
+    <!-- Pinned apps: systemd services the user cares about -->
+    <section class="promage-card ov-card pa-card">
+      <div class="card-top">
+        <div>
+          <h3 class="card-title">Pinned apps</h3>
+          <p class="ov-card-desc">systemd services you start, stop and automate from here</p>
+        </div>
+        <div class="card-filters">
+          <span class="ov-card-meta" id="pinnedAppsMeta"></span>
+          <button class="ov-btn-quiet" onclick="goToPage('services')">Manage</button>
+        </div>
+      </div>
+      <div class="ud-msg" data-pin-msg role="status" aria-live="polite"></div>
+      <ul class="pa-list" id="pinnedAppsOverview"><li class="st-empty">Loading</li></ul>
     </section>
 
     <!-- Compute row: trend over time beside the per-core breakdown -->
@@ -1325,6 +1341,38 @@
     </header>
 
     <div id="unitsListView">
+    <div class="fm-panel pa-panel">
+      <div class="pa-panel-head"><h3>Pinned apps</h3></div>
+      <div class="ud-msg" data-pin-msg role="status" aria-live="polite"></div>
+      <ul class="pa-list" id="pinnedAppsServices"><li class="st-empty">Loading</li></ul>
+      <form class="pa-editor" id="pinEditor" style="display:none;" aria-labelledby="pinEditorTitle">
+        <h4 id="pinEditorTitle"></h4>
+        <div class="pa-fields">
+          <label class="pa-field">Start at <input type="time" id="pinStart" class="sv-select pa-time" /></label>
+          <label class="pa-field">Stop at <input type="time" id="pinStop" class="sv-select pa-time" /></label>
+          <fieldset class="pa-field" id="pinDays">
+            <legend>On these days</legend>
+            <div class="pa-days">
+              <label class="pa-day"><input type="checkbox" value="1" /><span>Mon</span></label>
+              <label class="pa-day"><input type="checkbox" value="2" /><span>Tue</span></label>
+              <label class="pa-day"><input type="checkbox" value="4" /><span>Wed</span></label>
+              <label class="pa-day"><input type="checkbox" value="8" /><span>Thu</span></label>
+              <label class="pa-day"><input type="checkbox" value="16" /><span>Fri</span></label>
+              <label class="pa-day"><input type="checkbox" value="32" /><span>Sat</span></label>
+              <label class="pa-day"><input type="checkbox" value="64" /><span>Sun</span></label>
+            </div>
+          </fieldset>
+        </div>
+        <p class="pa-hint"><span id="pinClock"></span>. Leave a time empty to skip it. A stop time earlier than the start time runs the next day.</p>
+        <label class="pa-check"><input type="checkbox" id="pinRestart" /><span>Restart if it crashes<small>Up to 3 times in 10 minutes. An app you stop from here stays stopped.</small></span></label>
+        <div class="pa-editor-actions">
+          <button type="submit" class="ov-btn-quiet" id="pinSave">Save</button>
+          <button type="button" class="ov-btn-quiet" onclick="closePinEditor()">Cancel</button>
+          <span class="pa-editor-msg" id="pinEditorMsg" role="alert"></span>
+        </div>
+      </form>
+    </div>
+
     <div class="fm-panel">
       <div class="sv-bar">
         <div class="sv-tabs" id="unitsTabs" role="tablist" aria-label="Unit type">
@@ -1383,6 +1431,10 @@
             <span class="ud-switch-knob"></span>
           </button>
           <span class="ud-switch-label" id="udEnableLabel"></span>
+          <button class="ov-btn-quiet ud-pin" id="udPin" aria-pressed="false" style="display:none;" onclick="togglePin(unitDetail.name, unitDetail.scope)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 3h6l-1 7 4 4v3H6v-3l4-4z"/></svg>
+            <span id="udPinLabel">Pin</span>
+          </button>
           <details class="fm-menu ud-menu" id="udMenu">
             <summary class="ov-btn-quiet" aria-label="Unit actions">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
@@ -1962,8 +2014,9 @@
   <script src="./static/js/deploy.js?v=3"></script>
   <script src="./static/js/ai.js?v=3"></script>
   <script src="./static/js/storage.js?v=1"></script>
-  <script src="./static/js/units.js?v=2"></script>
-  <script src="./static/js/app.js?v=5"></script>
+  <script src="./static/js/units.js?v=3"></script>
+  <script src="./static/js/pins.js?v=1"></script>
+  <script src="./static/js/app.js?v=6"></script>
 
   <!-- ADD / EDIT MONITOR MODAL -->
   <div class="modal" id="uptimeMonitorModal" style="display:none; position:fixed; inset:0; z-index:10000; align-items:center; justify-content:center; background:rgba(0,0,0,0.7); backdrop-filter:blur(4px);">

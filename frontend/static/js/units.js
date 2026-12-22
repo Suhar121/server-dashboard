@@ -52,6 +52,11 @@ function visibleUnits() {
   });
 }
 
+function pinToggle(u) {
+  if (!u.unit.endsWith(".service") || !hasRole("admin")) return "";
+  return `<button class="pa-pin" data-pin-toggle="${esc(u.unit)}">${PIN_ICON}</button>`;
+}
+
 function renderUnits() {
   const list = document.getElementById("unitsList");
   const status = document.getElementById("unitsStatus");
@@ -63,13 +68,15 @@ function renderUnits() {
     ? shown.map((u) => {
         const st = unitStatus(u);
         return `<li class="sv-row" tabindex="0" role="button" data-unit="${esc(u.unit)}" title="Open ${esc(u.unit)}">
-          <span class="sv-name">${esc(u.name)}</span>
+          <span class="sv-name">${pinToggle(u)}${esc(u.name)}</span>
           <span class="sv-desc">${esc(u.description || "")}</span>
           <span class="sv-status ${st.cls}">${st.text}</span>
           <span class="sv-state">${unitFileState(u.file_state)}</span>
         </li>`;
       }).join("")
     : '<li class="st-empty">No units match these filters</li>';
+
+  renderPinMarks();
 
   const failed = unitsState.units.filter((u) => u.active === "failed").length;
   const running = unitsState.units.filter((u) => u.active === "active").length;
@@ -132,10 +139,16 @@ function setUnitsScope(scope) {
 (function initUnitsPage() {
   const list = document.getElementById("unitsList");
   list?.addEventListener("click", (e) => {
+    const pin = e.target.closest("[data-pin-toggle]");
+    if (pin) {
+      togglePin(pin.dataset.pinToggle, unitsState.scope);
+      return;
+    }
     const row = e.target.closest("[data-unit]");
     if (row) openUnitDetail(row.dataset.unit);
   });
   list?.addEventListener("keydown", (e) => {
+    if (e.target.closest("[data-pin-toggle]")) return; // the button handles its own keys
     const row = e.target.closest("[data-unit]");
     if (row && e.key === "Enter") openUnitDetail(row.dataset.unit);
   });
@@ -154,6 +167,7 @@ function loadServicesPage() {
     return;
   }
   loadUnits();
+  loadPins();
 }
 
 // ---------------------------------------------------------------------------
@@ -224,6 +238,7 @@ function openUnitDetail(name) {
   document.getElementById("udRelations").innerHTML = "";
   document.getElementById("udLogs").innerHTML = "";
   setUnitMsg("");
+  renderPinMarks();
   loadUnitDetail();
   startUnitLogs();
   document.getElementById("appMain")?.scrollTo(0, 0);
